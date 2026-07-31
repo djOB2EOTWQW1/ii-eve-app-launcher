@@ -782,67 +782,22 @@ Singleton {
         try { return JSON.parse(lp.perAppJson || "{}") } catch (e) { return ({}) }
     }
 
-    readonly property var launchStatsMap: {
-        const al = LauncherPersist
-        if (!al) return ({})
-        try { return JSON.parse(al.launchStatsJson || "{}") } catch (e) { return ({}) }
+    // --- Launch statistics (delegated to AppLaunchStats sub-object) ----------
+    AppLaunchStats {
+        id: stats
+        entriesRef: root.entries
     }
 
-    function _writeLaunchStats(map) {
-        const al = LauncherPersist
-        if (!al) return
-        al.launchStatsJson = JSON.stringify(map)
-    }
-
-    function _recordLaunch(path) {
-        if (!path) return
-        const now = Date.now()
-        const map = Object.assign({}, root.launchStatsMap)
-        const cur = map[path] || { count: 0, last: 0 }
-        map[path] = {
-            count: (cur.count || 0) + 1,
-            last: now,
-            // first-launch timestamp, set once; pre-existing stats keep counting
-            // from upgrade since the original value was never recorded.
-            first: cur.first || now
-        }
-        root._writeLaunchStats(map)
-    }
-
-    function _touchLast(path) {
-        if (!path) return
-        const now = Date.now()
-        const map = Object.assign({}, root.launchStatsMap)
-        const cur = map[path] || { count: 0, last: 0 }
-        map[path] = { count: cur.count || 0, last: now, first: cur.first || now }
-        root._writeLaunchStats(map)
-    }
-
-    // --- Stats aggregates (reactive on launchStatsMap) -----------------------
-    readonly property int totalLaunches: {
-        const map = root.launchStatsMap
-        let total = 0
-        for (const k in map) total += (map[k]?.count || 0)
-        return total
-    }
-
-    // Earliest recorded first-launch across all apps, or 0 if none.
-    readonly property double firstLaunchTime: {
-        const map = root.launchStatsMap
-        let min = 0
-        for (const k in map) {
-            const f = map[k]?.first || 0
-            if (f > 0 && (min === 0 || f < min)) min = f
-        }
-        return min
-    }
-
-    // Top apps by launch count (entries still present), capped at `n`.
-    function topApps(n) {
-        const arr = root._statsEntriesList()
-        arr.sort((a, b) => b._count - a._count)
-        return arr.slice(0, n ?? 5)
-    }
+    // Forwarding aliases — keep the public API of CustomApps unchanged so
+    // all UI callers continue to work without modification.
+    readonly property var launchStatsMap: stats.launchStatsMap
+    readonly property int totalLaunches: stats.totalLaunches
+    readonly property double firstLaunchTime: stats.firstLaunchTime
+    readonly property var recentApps: stats.recentApps
+    readonly property var frequentApps: stats.frequentApps
+    function topApps(n) { return stats.topApps(n) }
+    function _recordLaunch(path) { stats.recordLaunch(path) }
+    function _touchLast(path) { stats.touchLast(path) }
 
     function _norm(s) {
         return String(s || "").trim().toLowerCase()
@@ -1014,45 +969,6 @@ Singleton {
             return
         }
         root.launch(entry)
-    }
-
-    function _statsEntriesList() {
-        const map = root.launchStatsMap
-        const out = []
-        for (let i = 0; i < root.entries.length; i++) {
-            const e = root.entries[i]
-            if (!e || !e.path) continue
-            const st = map[e.path]
-            if (!st) continue
-            out.push({
-                name: e.name,
-                path: e.path,
-                icon: e.icon,
-                gpu: e.gpu,
-                kind: e.kind,
-                desktopId: e.desktopId,
-                _originalIndex: i,
-                _count: st.count || 0,
-                _last: st.last || 0
-            })
-        }
-        return out
-    }
-
-    readonly property var recentApps: {
-        root.entries
-        root.launchStatsMap
-        const arr = root._statsEntriesList()
-        arr.sort((a, b) => b._last - a._last)
-        return arr.slice(0, 12)
-    }
-
-    readonly property var frequentApps: {
-        root.entries
-        root.launchStatsMap
-        const arr = root._statsEntriesList()
-        arr.sort((a, b) => b._count - a._count)
-        return arr.slice(0, 12)
     }
 
     // Builds the wrapper-prefix that prepends `path` in the bash invocation
