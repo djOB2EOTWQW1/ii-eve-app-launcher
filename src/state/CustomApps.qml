@@ -459,8 +459,7 @@ Singleton {
         writeEntries: function(e) { customAppsAdapter.entries = e }
         suspendReads: function(fn) {
             root._suspendDerivedReads = true
-            fn()
-            root._suspendDerivedReads = false
+            try { fn() } finally { root._suspendDerivedReads = false }
         }
         onChanged: function() { root.changed() }
     }
