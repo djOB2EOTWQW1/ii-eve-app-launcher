@@ -18,6 +18,7 @@ QtObject {
     property var enqueueExeIcon: function(path, outPath) {}
     property var enqueueSiblingExeLookup: function(path) {}
     property var exeIconCachePath: function(path) { return "" }
+    property var onRejected: function(reason) {}
 
     readonly property var binaryExtensions: [
         "appimage", "exe", "sh", "bash", "zsh", "fish",
@@ -78,7 +79,10 @@ QtObject {
         if (!path || path.length === 0) return false
         if (root.indexOfPath(path) !== -1) return false
         if (path.toLowerCase().endsWith('.desktop')) return root._addDesktopFromFile(path)
-        if (!root.isLikelyBinary(path)) return false
+        if (!root.isLikelyBinary(path)) {
+            root.onRejected(path)
+            return false
+        }
         const basename = path.split('/').pop()
         const d = basename.lastIndexOf('.')
         const name = (d > 0) ? basename.substring(0, d) : basename
@@ -99,7 +103,10 @@ QtObject {
         const id = String(desktopId || "").trim()
         if (id.length === 0) return false
         const de = DesktopEntries.byId(id)
-        if (!de) return false
+        if (!de) {
+            root.onRejected(id)
+            return false
+        }
         const path = "desktop://" + id
         if (root.indexOfPath(path) !== -1) return false
         const next = Array.from(root.entriesRef)

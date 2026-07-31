@@ -103,6 +103,7 @@ Singleton {
         enqueueExeIcon: function(p, o) { iconQueue.enqueueExeIcon(p, o) }
         enqueueSiblingExeLookup: function(p) { iconQueue.enqueueSiblingExeLookup(p) }
         exeIconCachePath: function(p) { return iconQueue._exeIconCachePath(p) }
+        onRejected: function(reason) { root.addRejected(reason) }
     }
 
     function _applyExtractedIcon(targetPath, iconPath) {
