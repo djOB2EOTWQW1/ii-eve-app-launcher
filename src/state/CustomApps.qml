@@ -1148,7 +1148,7 @@ Singleton {
         const prefix = root._buildLaunchPrefix(path)
         const quoted = root.shellQuote(path)
         const dir = root.shellQuote(path.substring(0, path.lastIndexOf('/')) || '/')
-        const cmdBody = prefix.length > 0 ? `${prefix} ${quoted}` : `exec ${quoted}`
+        const cmdBody = `exec ${prefix.length > 0 ? prefix + " " : ""}${quoted}`
         Quickshell.execDetached({
             command: [...envPrefix, "bash", "-c",
                 `chmod +x ${quoted} 2>/dev/null; cd ${dir} 2>/dev/null; ${cmdBody}`]
