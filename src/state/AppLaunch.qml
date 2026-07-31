@@ -1,0 +1,110 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import qs.modules.common
+import qs.services
+
+// Launch routing sub-object owned by CustomApps.
+QtObject {
+    id: root
+
+    // Injected by owner.
+    property bool winePresent: false
+    property bool portprotonPresent: false
+    property bool gtkLaunchPresent: false
+    property var perAppMapRef: ({})
+    // Callback so AppLaunch can trigger stats recording without a circular ref.
+    property var onLaunched: function(path) {}
+    // Callback to resolve running windows (for activate).
+    property var runningWindowsFor: function(path) { return [] }
+
+    function shellQuote(s) {
+        return "'" + String(s).replace(/'/g, "'\\''") + "'"
+    }
+
+    function buildLaunchPrefix(path) {
+        const lp = LauncherPersist?.launchParams
+        if (!lp) return ""
+        const entry = root.perAppMapRef[path] || null
+        const useDefaults = entry ? entry.useDefaults !== false : true
+        const local = entry ? String(entry.params || "").trim() : ""
+        let defaults = ""
+        if (useDefaults) {
+            const segs = []
+            if (lp.defaultsMangohud) {
+                const cfg = String(lp.defaultsMangohudConfig || "").trim()
+                if (lp.defaultsUseMangohudConfig && cfg.length > 0) {
+                    segs.push("MANGOHUD_CONFIG='" + cfg.replace(/'/g, "'\\''") + "'")
+                }
+                segs.push("mangohud")
+            }
+            if (lp.defaultsGamemoderun) segs.push("gamemoderun")
+            const extra = String(lp.defaultsExtra || "").trim()
+            if (extra.length > 0) segs.push(extra)
+            defaults = segs.join(" ")
+        }
+        return [defaults, local].filter(s => s.length > 0).join(" ")
+    }
+
+    function launch(entry) {
+        if (!entry || !entry.path) return
+        const useDGpu = entry.gpu === "dGPU" && GpuInfo.hybrid
+        const envList = useDGpu ? GpuInfo.dGpuEnv : []
+        const envPrefix = envList.length > 0 ? ["env", ...envList] : []
+        const path = entry.path
+        const lower = path.toLowerCase()
+
+        if (entry.kind === "desktop" || lower.endsWith('.desktop')) {
+            const de = entry.desktopId ? DesktopEntries.byId(entry.desktopId) : null
+            if (useDGpu && root.gtkLaunchPresent && entry.desktopId) {
+                Quickshell.execDetached({ command: [...envPrefix, "gtk-launch", entry.desktopId] })
+                root.onLaunched(path)
+                return
+            }
+            if (de) { de.execute(); root.onLaunched(path); return }
+            if (lower.endsWith('.desktop')) {
+                Quickshell.execDetached({ command: [...envPrefix, "gio", "launch", path] })
+                root.onLaunched(path)
+                return
+            }
+            console.warn("[CustomApps] cannot launch desktop entry:", path)
+            return
+        }
+
+        if (lower.endsWith('.exe')) {
+            if (root.portprotonPresent) {
+                Quickshell.execDetached({ command: [...envPrefix, "portproton", "--launch", path] })
+                root.onLaunched(path)
+                return
+            }
+            if (root.winePresent) {
+                Quickshell.execDetached({ command: [...envPrefix, "wine", path] })
+                root.onLaunched(path)
+                return
+            }
+            console.warn("[CustomApps] cannot launch .exe:", path)
+            return
+        }
+
+        const prefix = root.buildLaunchPrefix(path)
+        const quoted = root.shellQuote(path)
+        const dir = root.shellQuote(path.substring(0, path.lastIndexOf('/')) || '/')
+        const cmdBody = "exec " + (prefix.length > 0 ? prefix + " " : "") + quoted
+        Quickshell.execDetached({
+            command: [...envPrefix, "bash", "-c",
+                "chmod +x " + quoted + " 2>/dev/null; cd " + dir + " 2>/dev/null; " + cmdBody]
+        })
+        root.onLaunched(path)
+    }
+
+    function activate(entry) {
+        if (!entry || !entry.path) return
+        const wins = root.runningWindowsFor(entry.path)
+        if (wins.length > 0) {
+            Hyprland.dispatch('hl.dsp.focus({window = "address:' + wins[0].address + '"})')
+            root.onLaunched(entry.path)
+            return
+        }
+        root.launch(entry)
+    }
+}

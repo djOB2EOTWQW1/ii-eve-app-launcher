@@ -4,3 +4,4 @@ singleton GpuInfo 1.0 GpuInfo.qml
 singleton LauncherPersist 1.0 LauncherPersist.qml
 AppLaunchStats 1.0 AppLaunchStats.qml
 AppRunDetect 1.0 AppRunDetect.qml
+AppLaunch 1.0 AppLaunch.qml

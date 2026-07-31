@@ -769,10 +769,6 @@ Singleton {
         return "application-x-executable"
     }
 
-    function shellQuote(s) {
-        return `'${String(s).replace(/'/g, `'\\''`)}'`
-    }
-
     // Cached parse of LauncherPersist.launchParams.perAppJson.
     // Re-evaluates only when the JSON source string changes, so callers (this
     // service's launch path and the settings UI) can index it as a plain object.
@@ -811,124 +807,23 @@ Singleton {
     function runningWindowsForPath(path) { return runDetect.runningWindowsForPath(path) }
     function isPathRunning(path) { return runDetect.isPathRunning(path) }
 
-    // Focus an existing window if the app is already running, else launch.
-    // Addresses in HyprlandData.windowList (hyprctl clients -j) already carry
-    // the 0x prefix; same dispatch as Overview (OverviewWidget.qml:518).
-    function activate(entry) {
-        if (!entry || !entry.path) return
-        const wins = root.runningWindowsForPath(entry.path)
-        if (wins.length > 0) {
-            Hyprland.dispatch(`hl.dsp.focus({window = "address:${wins[0].address}"})`)
-            root._touchLast(entry.path)
-            return
-        }
-        root.launch(entry)
+    // --- Launch routing (delegated to AppLaunch sub-object) -------------------
+    AppLaunch {
+        id: launcher
+        winePresent: root.winePresent
+        portprotonPresent: root.portprotonPresent
+        gtkLaunchPresent: root.gtkLaunchPresent
+        perAppMapRef: root.perAppMap
+        onLaunched: function(path) { stats.recordLaunch(path) }
+        runningWindowsFor: function(path) { return runDetect.runningWindowsForPath(path) }
     }
 
-    // Builds the wrapper-prefix that prepends `path` in the bash invocation
-    // assembled by launch().
-    //
-    // NOTE: defaultsExtra and per-app `params` are pasted verbatim into a
-    // `bash -c` command line. This is intentional — users routinely need
-    // shell features there (env-var expansions like `--data-dir "$HOME/x"`,
-    // multiple flags, glob patterns). The trade-off is that any `;`, `&&`,
-    // `` ` ``, `$(...)` in those fields *will* be interpreted by the shell.
-    // Treat both fields as user-trusted shell input; never feed external /
-    // untrusted text into them.
-    function _buildLaunchPrefix(path) {
-        const lp = LauncherPersist?.launchParams
-        if (!lp) return ""
-        const entry = root.perAppMap[path] || null
-        // Defaults apply to every native binary unless the user has explicitly
-        // disabled them via a per-app entry with `useDefaults: false`.
-        const useDefaults = entry ? entry.useDefaults !== false : true
-        const local = entry ? String(entry.params || "").trim() : ""
-
-        let defaults = ""
-        if (useDefaults) {
-            const segs = []
-            // Wrapper order matches what works from a shell:
-            //   `mangohud gamemoderun /path/to/game`
-            // mangohud sets LD_PRELOAD then execs gamemoderun, which adds
-            // libgamemodeauto and execs the game.
-            if (lp.defaultsMangohud) {
-                const cfg = String(lp.defaultsMangohudConfig || "").trim()
-                if (lp.defaultsUseMangohudConfig && cfg.length > 0) {
-                    segs.push(`MANGOHUD_CONFIG='${cfg.replace(/'/g, `'\\''`)}'`)
-                }
-                segs.push("mangohud")
-            }
-            if (lp.defaultsGamemoderun) segs.push("gamemoderun")
-            const extra = String(lp.defaultsExtra || "").trim()
-            if (extra.length > 0) segs.push(extra)
-            defaults = segs.join(" ")
-        }
-        return [defaults, local].filter(s => s.length > 0).join(" ")
-    }
-
-    function launch(entry) {
-        if (!entry || !entry.path) return
-        const useDGpu = entry.gpu === "dGPU" && GpuInfo.hybrid
-        const envList = useDGpu ? GpuInfo.dGpuEnv : []
-        const envPrefix = envList.length > 0 ? ["env", ...envList] : []
-
-        const path = entry.path
-        const lower = path.toLowerCase()
-
-        // Installed application (.desktop). Honor dGPU via `env … gtk-launch
-        // <id>` when available; otherwise launch through the desktop entry
-        // (correct field-code / Terminal handling) and ignore the GPU pref.
-        if (entry.kind === "desktop" || lower.endsWith('.desktop')) {
-            const de = entry.desktopId ? DesktopEntries.byId(entry.desktopId) : null
-            if (useDGpu && root.gtkLaunchPresent && entry.desktopId) {
-                Quickshell.execDetached({ command: [...envPrefix, "gtk-launch", entry.desktopId] })
-                root._recordLaunch(path)
-                return
-            }
-            if (de) {
-                de.execute()
-                root._recordLaunch(path)
-                return
-            }
-            // No indexed entry (e.g. a .desktop added by file path): launch the
-            // file directly via gio (part of glib, near-universal).
-            if (lower.endsWith('.desktop')) {
-                Quickshell.execDetached({ command: [...envPrefix, "gio", "launch", path] })
-                root._recordLaunch(path)
-                return
-            }
-            console.warn("[CustomApps] cannot launch desktop entry:", path)
-            return
-        }
-
-        if (lower.endsWith('.exe')) {
-            if (root.portprotonPresent) {
-                Quickshell.execDetached({ command: [...envPrefix, "portproton", "--launch", path] })
-                root._recordLaunch(path)
-                return
-            }
-            if (root.winePresent) {
-                Quickshell.execDetached({ command: [...envPrefix, "wine", path] })
-                root._recordLaunch(path)
-                return
-            }
-            console.warn("[CustomApps] cannot launch .exe: neither portproton nor wine is installed:", path)
-            return
-        }
-
-        // Native binary / .AppImage / script — ensure +x, cd to the binary's
-        // directory (Unity / .x86_64 games and .sh wrappers often expect
-        // resources relative to cwd), then run with optional launch prefix.
-        const prefix = root._buildLaunchPrefix(path)
-        const quoted = root.shellQuote(path)
-        const dir = root.shellQuote(path.substring(0, path.lastIndexOf('/')) || '/')
-        const cmdBody = `exec ${prefix.length > 0 ? prefix + " " : ""}${quoted}`
-        Quickshell.execDetached({
-            command: [...envPrefix, "bash", "-c",
-                `chmod +x ${quoted} 2>/dev/null; cd ${dir} 2>/dev/null; ${cmdBody}`]
-        })
-        root._recordLaunch(path)
-    }
+    // Forwarding stubs — keep the public API of CustomApps unchanged so
+    // all UI callers continue to work without modification.
+    function launch(entry) { launcher.launch(entry) }
+    function activate(entry) { launcher.activate(entry) }
+    function shellQuote(s) { return launcher.shellQuote(s) }
+    function _buildLaunchPrefix(path) { return launcher.buildLaunchPrefix(path) }
 
     Timer { id: writeTimer; interval: 100; repeat: false; onTriggered: fileView.writeAdapter() }
     Timer { id: reloadTimer; interval: 100; repeat: false; onTriggered: fileView.reload() }
