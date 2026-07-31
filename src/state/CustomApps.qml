@@ -83,75 +83,21 @@ Singleton {
         command: ["mkdir", "-p", root.iconCacheDir]
     }
 
-    property var _iconQueue: []
-    property var _currentIconTask: null
-
-    Process {
-        id: iconExtractor
-        stdout: StdioCollector {
-            id: iconExtractorOut
-        }
-        onExited: (exitCode, exitStatus) => {
-            const task = root._currentIconTask
-            root._currentIconTask = null
-            if (task && exitCode === 0) {
-                root._applyExtractedIcon(task.targetPath || task.exePath, task.outPath)
-            }
-            root._processIconQueue()
+    // --- Icon extraction queue (delegated to AppIconQueue sub-object) ----------
+    AppIconQueue {
+        id: iconQueue
+        iconCacheDir: root.iconCacheDir
+        exeIconScript: root.exeIconScript
+        onIconResolved: function(targetPath, iconPath) {
+            root._applyExtractedIcon(targetPath, iconPath)
         }
     }
 
-    property var _siblingQueue: []
-    property var _currentSiblingTask: null
-
-    Process {
-        id: siblingExeFinder
-        stdout: StdioCollector {
-            id: siblingExeFinderOut
-        }
-        onExited: (exitCode, exitStatus) => {
-            const task = root._currentSiblingTask
-            root._currentSiblingTask = null
-            if (task && exitCode === 0) {
-                const found = String(siblingExeFinderOut.text || "").trim()
-                if (found.length > 0) {
-                    root._enqueueExeIcon(found, root._exeIconCachePath(found), task.scriptPath)
-                }
-            }
-            root._processSiblingQueue()
-        }
-    }
-
-    function _hashPath(path) {
-        let h = 5381
-        const s = String(path)
-        for (let i = 0; i < s.length; i++) {
-            h = ((h << 5) + h + s.charCodeAt(i)) | 0
-        }
-        return (h >>> 0).toString(16)
-    }
-
-    function _exeIconCachePath(exePath) {
-        return `${root.iconCacheDir}/${root._hashPath(exePath)}.png`
-    }
-
-    function _processIconQueue() {
-        if (root._currentIconTask) return
-        if (root._iconQueue.length === 0) return
-        const task = root._iconQueue.shift()
-        root._currentIconTask = task
-        iconExtractor.command = ["bash", root.exeIconScript, task.exePath, task.outPath]
-        iconExtractor.running = true
-    }
-
-    function _enqueueExeIcon(exePath, outPath, targetPath) {
-        root._iconQueue.push({
-            exePath: exePath,
-            outPath: outPath,
-            targetPath: targetPath || exePath
-        })
-        root._processIconQueue()
-    }
+    // Forwarding stubs — keep the public API of CustomApps unchanged.
+    function guessIconFor(path) { return iconQueue.guessIconFor(path) }
+    function _enqueueExeIcon(p, o, t) { iconQueue.enqueueExeIcon(p, o, t) }
+    function _enqueueSiblingExeLookup(p) { iconQueue.enqueueSiblingExeLookup(p) }
+    function _exeIconCachePath(p) { return iconQueue._exeIconCachePath(p) }
 
     function _applyExtractedIcon(targetPath, iconPath) {
         const idx = root.indexOfPath(targetPath)
@@ -164,65 +110,10 @@ Singleton {
         root.changed()
     }
 
-    function _processSiblingQueue() {
-        if (root._currentSiblingTask) return
-        if (root._siblingQueue.length === 0) return
-        const task = root._siblingQueue.shift()
-        root._currentSiblingTask = task
-        // Prefer a same-stem .exe, otherwise any .exe in the same directory.
-        const script = 'p="$1"; d="$(dirname "$p")"; b="$(basename "$p")"; s="${b%.*}";' +
-            ' if [ -f "$d/$s.exe" ]; then printf %s "$d/$s.exe"; exit 0; fi;' +
-            ' find "$d" -maxdepth 1 -type f -iname "*.exe" 2>/dev/null | head -n1'
-        siblingExeFinder.command = ["bash", "-c", script, "_", task.scriptPath]
-        siblingExeFinder.running = true
-    }
-
-    function _enqueueSiblingExeLookup(scriptPath) {
-        root._siblingQueue.push({ scriptPath: scriptPath })
-        root._processSiblingQueue()
-    }
-
-    function _upgradeExeIcons() {
-        for (let i = 0; i < root.entries.length; i++) {
-            const e = root.entries[i]
-            if (!e || !e.path) continue
-            if (!String(e.path).toLowerCase().endsWith('.exe')) continue
-            if (e.icon && String(e.icon).startsWith('/')) continue
-            root._enqueueExeIcon(e.path, root._exeIconCachePath(e.path))
-        }
-    }
-
-    function _upgradeScriptIcons() {
-        const next = Array.from(root.entries)
-        let changed = false
-        for (let i = 0; i < next.length; i++) {
-            const e = next[i]
-            if (!e || !e.path) continue
-            if (e.kind === "desktop") continue   // icon already set from the entry
-            if (String(e.path).toLowerCase().endsWith('.exe')) continue
-            if (e.icon && String(e.icon).startsWith('/')) continue
-            // Re-evaluate with the new conservative logic. Old fuzzy-match
-            // garbage gets overwritten; legitimate icon names stay.
-            const conservative = root.guessIconFor(e.path)
-            if (e.icon !== conservative) {
-                const updated = Object.assign({}, e)
-                updated.icon = conservative
-                next[i] = updated
-                changed = true
-            }
-            if (conservative === "application-x-executable") {
-                root._enqueueSiblingExeLookup(e.path)
-            }
-        }
-        if (changed) {
-            customAppsAdapter.entries = next
-            root.changed()
-        }
-    }
-
     onReadyChanged: if (root.ready) {
-        root._upgradeExeIcons()
-        root._upgradeScriptIcons()
+        iconQueue.upgradeExeIcons(root.entries)
+        const upgraded = iconQueue.upgradeScriptIcons(root.entries)
+        if (upgraded) { customAppsAdapter.entries = upgraded; root.changed() }
     }
 
     function indexOfPath(path) {
@@ -744,29 +635,6 @@ Singleton {
             out.push(root.entries[idx].icon || "")
         }
         return out
-    }
-
-    function guessIconFor(path) {
-        const basename = path.split('/').pop()
-        const _d = basename.lastIndexOf('.')
-        const stem = (_d > 0) ? basename.substring(0, _d) : basename
-        if (basename.toLowerCase().endsWith('.exe')) {
-            if (AppSearch.iconExists(stem)) return stem
-            const lower = stem.toLowerCase()
-            if (AppSearch.iconExists(lower)) return lower
-            return "wine"
-        }
-        // For scripts/native binaries we intentionally skip fuzzy matching —
-        // it produces unrelated system icons for arbitrary script names.
-        // A sibling .exe lookup will replace this with a real icon if possible.
-        const entry = DesktopEntries.byId(stem)
-        if (entry) return entry.icon
-        if (AppSearch.iconExists(stem)) return stem
-        const lower = stem.toLowerCase()
-        if (AppSearch.iconExists(lower)) return lower
-        const kebab = lower.replace(/\s+/g, "-")
-        if (AppSearch.iconExists(kebab)) return kebab
-        return "application-x-executable"
     }
 
     // Cached parse of LauncherPersist.launchParams.perAppJson.
