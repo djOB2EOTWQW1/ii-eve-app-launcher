@@ -166,15 +166,25 @@ MouseArea {
         // included — the user is looking for apps.
         const out = []
         const entries = CustomApps.entries || []
+        function searchScore(e, q) {
+            const name = (e.name || "").toLowerCase()
+            if (name === q || name.startsWith(q)) return 2
+            if (name.includes(q)) return 1
+            if ((e.path || "").toLowerCase().includes(q)) return 0
+            return -1
+        }
+        const scored = []
         for (let i = 0; i < entries.length; i++) {
             const e = entries[i]
             if (!e) continue
-            const name = (e.name || "").toLowerCase()
-            const path = (e.path || "").toLowerCase()
-            if (name.includes(q) || path.includes(q)) {
-                const w = root._entryWrapper(i)
-                if (w) out.push(w)
-            }
+            const s = searchScore(e, q)
+            if (s >= 0) scored.push({ score: s, idx: i })
+        }
+        // Stable sort: higher score first; ties keep original order.
+        scored.sort((a, b) => b.score - a.score)
+        for (let i = 0; i < scored.length; i++) {
+            const w = root._entryWrapper(scored[i].idx)
+            if (w) out.push(w)
         }
         return out
     }
