@@ -39,18 +39,6 @@ Singleton {
     // inject env vars). Absence falls back to DesktopEntry.execute().
     property bool gtkLaunchPresent: false
 
-    readonly property var binaryExtensions: [
-        "appimage", "exe", "sh", "bash", "zsh", "fish",
-        "bin", "run", "py", "pl", "rb", "lua", "js",
-        "x86_64", "x86_32", "x86", "arm64", "aarch64",
-        "love", "jar", "desktop"
-    ]
-
-    readonly property var binaryDirPrefixes: [
-        "/usr/bin/", "/usr/local/bin/", "/usr/sbin/",
-        "/bin/", "/sbin/", "/opt/"
-    ]
-
     signal changed()
     signal addRejected(string reason)
 
@@ -99,6 +87,24 @@ Singleton {
     function _enqueueSiblingExeLookup(p) { iconQueue.enqueueSiblingExeLookup(p) }
     function _exeIconCachePath(p) { return iconQueue._exeIconCachePath(p) }
 
+    // --- App-entry storage (delegated to AppStorage sub-object) ---------------
+    AppStorage {
+        id: appStorage
+        entriesRef: root.entries
+        foldersRef: root.folders
+        writeEntries: function(e) { customAppsAdapter.entries = e }
+        writeFolders: function(f) { customAppsAdapter.folders = f }
+        suspendReads: function(fn) {
+            root._suspendDerivedReads = true
+            try { fn() } finally { root._suspendDerivedReads = false }
+        }
+        onChanged: function() { root.changed() }
+        guessIconFor: function(p) { return iconQueue.guessIconFor(p) }
+        enqueueExeIcon: function(p, o) { iconQueue.enqueueExeIcon(p, o) }
+        enqueueSiblingExeLookup: function(p) { iconQueue.enqueueSiblingExeLookup(p) }
+        exeIconCachePath: function(p) { return iconQueue._exeIconCachePath(p) }
+    }
+
     function _applyExtractedIcon(targetPath, iconPath) {
         const idx = root.indexOfPath(targetPath)
         if (idx < 0) return
@@ -111,124 +117,17 @@ Singleton {
     }
 
     onReadyChanged: if (root.ready) {
+        appStorage.upgradeAppIds()
         iconQueue.upgradeExeIcons(root.entries)
         const upgraded = iconQueue.upgradeScriptIcons(root.entries)
         if (upgraded) { customAppsAdapter.entries = upgraded; root.changed() }
     }
 
-    function indexOfPath(path) {
-        const trimmed = FileUtils.trimFileProtocol(path)
-        for (let i = 0; i < root.entries.length; i++) {
-            if (root.entries[i].path === trimmed) return i
-        }
-        return -1
-    }
-
-    function isLikelyBinary(path) {
-        if (!path) return false
-        const s = String(path)
-        const basename = s.split('/').pop()
-        if (basename.length === 0) return false
-        const dot = basename.lastIndexOf('.')
-        if (dot === 0) return false
-        if (dot < 0) {
-            for (let i = 0; i < root.binaryDirPrefixes.length; i++) {
-                if (s.startsWith(root.binaryDirPrefixes[i])) return true
-            }
-            return false
-        }
-        const ext = basename.substring(dot + 1).toLowerCase()
-        return root.binaryExtensions.indexOf(ext) >= 0
-    }
-
-    function addApp(filePath) {
-        const path = FileUtils.trimFileProtocol(filePath)
-        if (!path || path.length === 0) return false
-        if (root.indexOfPath(path) !== -1) return false
-        // A .desktop file (file browser / external drop) becomes a desktop
-        // entry rather than a chmod+x'd binary.
-        if (path.toLowerCase().endsWith('.desktop')) {
-            return root._addDesktopFromFile(path)
-        }
-        if (!root.isLikelyBinary(path)) {
-            console.warn("[CustomApps] rejected non-binary:", path)
-            root.addRejected(path)
-            return false
-        }
-
-        const basename = path.split('/').pop()
-        const _dot = basename.lastIndexOf('.')
-        const name = (_dot > 0) ? basename.substring(0, _dot) : basename
-        const icon = root.guessIconFor(path)
-
-        const next = Array.from(root.entries)
-        next.push({ name: name, path: path, icon: icon })
-        customAppsAdapter.entries = next
-        root.changed()
-
-        if (path.toLowerCase().endsWith('.exe')) {
-            root._enqueueExeIcon(path, root._exeIconCachePath(path))
-        } else if (icon === "application-x-executable") {
-            root._enqueueSiblingExeLookup(path)
-        }
-        return true
-    }
-
-    // Adds an installed application by its DesktopEntry id. Stored with the
-    // .desktop file path as `path` so indexOfPath / launch stats / folders all
-    // key on it like a normal entry; `kind`/`desktopId` route launch + running
-    // detection through the desktop-entry code paths.
-    function addDesktopApp(desktopId) {
-        const id = String(desktopId || "").trim()
-        if (id.length === 0) return false
-        const de = DesktopEntries.byId(id)
-        if (!de) {
-            console.warn("[CustomApps] no desktop entry for id:", id)
-            root.addRejected(id)
-            return false
-        }
-        // DesktopEntry exposes no source-file path; key on a synthetic,
-        // stable id-derived path so indexOfPath / stats / folders work.
-        const path = `desktop://${id}`
-        if (root.indexOfPath(path) !== -1) return false
-
-        const next = Array.from(root.entries)
-        next.push({
-            name: de.name || id,
-            path: path,
-            icon: de.icon || "application-x-executable",
-            kind: "desktop",
-            desktopId: id
-        })
-        customAppsAdapter.entries = next
-        root.changed()
-        return true
-    }
-
-    // Adds a .desktop file picked in the file browser / dropped onto the
-    // launcher. Resolves it to an indexed DesktopEntry when possible (best
-    // metadata + reliable launch); otherwise registers it by file path and
-    // launches via the .desktop directly.
-    function _addDesktopFromFile(path) {
-        const base = String(path).split('/').pop()
-        const stem = base.toLowerCase().endsWith('.desktop')
-            ? base.substring(0, base.length - 8) : base
-        let de = DesktopEntries.byId(stem)
-        if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(stem)
-        if (de && de.id) return root.addDesktopApp(de.id)
-
-        const next = Array.from(root.entries)
-        next.push({
-            name: stem,
-            path: path,
-            icon: "application-x-executable",
-            kind: "desktop",
-            desktopId: ""
-        })
-        customAppsAdapter.entries = next
-        root.changed()
-        return true
-    }
+    // Forwarding stubs — app-entry storage delegated to AppStorage.
+    function indexOfPath(p) { return appStorage.indexOfPath(p) }
+    function isLikelyBinary(p) { return appStorage.isLikelyBinary(p) }
+    function addApp(p) { return appStorage.addApp(p) }
+    function addDesktopApp(id) { return appStorage.addDesktopApp(id) }
 
     function indexOfDir(dirPath) {
         const trimmed = FileUtils.trimFileProtocol(dirPath)
@@ -256,141 +155,14 @@ Singleton {
         return true
     }
 
-    function removeAppAt(index) {
-        if (index < 0 || index >= root.entries.length) return false
-
-        // Build both shrunken `entries` and re-indexed `folders` before
-        // touching the adapter so consumers (appsInFolder, gridModel) never
-        // observe an intermediate state where `entries` has been spliced
-        // but `folders.appIndices` still reference pre-splice positions —
-        // that briefly displays the wrong app under each folder slot.
-        const nextEntries = Array.from(root.entries)
-        nextEntries.splice(index, 1)
-
-        const nextFolders = Array.from(root.folders)
-        for (let i = 0; i < nextFolders.length; i++) {
-            const f = Object.assign({}, nextFolders[i])
-            const appIndices = Array.from(f.appIndices || [])
-            const patched = []
-            for (let j = 0; j < appIndices.length; j++) {
-                const v = appIndices[j]
-                if (v === index) continue
-                patched.push(v > index ? v - 1 : v)
-            }
-            f.appIndices = patched
-            nextFolders[i] = f
-        }
-
-        // Suspend derived reads across both writes so any binding that
-        // re-evaluates between the two assignments returns an empty/safe
-        // value rather than mismatched (entries, folders).
-        root._suspendDerivedReads = true
-        customAppsAdapter.entries = nextEntries
-        customAppsAdapter.folders = nextFolders
-        root._suspendDerivedReads = false
-
-        root.changed()
-        return true
-    }
-
-    function moveAppInEntries(fromIdx, toIdx) {
-        if (fromIdx < 0 || fromIdx >= root.entries.length) return false
-        if (toIdx < 0 || toIdx >= root.entries.length) return false
-        if (fromIdx === toIdx) return false
-        if (root._isEntryInAnyFolder(fromIdx)) {
-            console.warn("[CustomApps] moveAppInEntries called on a foldered index; refusing")
-            return false
-        }
-
-        const nextEntries = Array.from(root.entries)
-        const [item] = nextEntries.splice(fromIdx, 1)
-        nextEntries.splice(toIdx, 0, item)
-
-        // The moved entry lives in the root by invariant, so its own index
-        // does not appear in any folder's appIndices — we only need to shift
-        // the other indices that fall in the [lo, hi] range.
-        const lo = Math.min(fromIdx, toIdx)
-        const hi = Math.max(fromIdx, toIdx)
-        const dir = (fromIdx < toIdx) ? -1 : +1
-        const nextFolders = Array.from(root.folders)
-        for (let i = 0; i < nextFolders.length; i++) {
-            const f = Object.assign({}, nextFolders[i])
-            const arr = Array.from(f.appIndices || [])
-            for (let j = 0; j < arr.length; j++) {
-                const v = arr[j]
-                if (v >= lo && v <= hi) arr[j] = v + dir
-            }
-            f.appIndices = arr
-            nextFolders[i] = f
-        }
-
-        customAppsAdapter.entries = nextEntries
-        customAppsAdapter.folders = nextFolders
-        root.changed()
-        return true
-    }
-
-    function _buildFolderMemberSet() {
-        const inFolder = new Set()
-        for (let i = 0; i < root.folders.length; i++) {
-            const indices = root.folders[i].appIndices || []
-            for (let j = 0; j < indices.length; j++) inFolder.add(indices[j])
-        }
-        return inFolder
-    }
-
-    function _isEntryInAnyFolder(entryIndex) {
-        return root._buildFolderMemberSet().has(entryIndex)
-    }
-
-    function rootEntriesList() {
-        if (root._suspendDerivedReads) return []
-        const inFolder = root._buildFolderMemberSet()
-        const out = []
-        for (let i = 0; i < root.entries.length; i++) {
-            if (inFolder.has(i)) continue
-            const e = root.entries[i]
-            out.push({
-                name: e.name, path: e.path, icon: e.icon,
-                gpu: e.gpu, kind: e.kind, desktopId: e.desktopId,
-                _originalIndex: i
-            })
-        }
-        return out
-    }
-
+    function removeAppAt(i) { return appStorage.removeAppAt(i) }
+    function renameAppAt(i, n) { return appStorage.renameAppAt(i, n) }
+    function setEntryGpu(i, g) { return appStorage.setEntryGpu(i, g) }
+    function moveAppInEntries(f, t) { return appStorage.moveAppInEntries(f, t) }
     readonly property var rootEntries: {
-        root.entries
-        root.folders
-        return rootEntriesList()
-    }
-
-    function renameAppAt(index, newName) {
-        if (index < 0 || index >= root.entries.length) return false
-        const trimmed = String(newName || "").trim()
-        if (trimmed.length === 0) return false
-        const next = Array.from(root.entries)
-        const e = Object.assign({}, next[index])
-        e.name = trimmed
-        next[index] = e
-        customAppsAdapter.entries = next
-        root.changed()
-        return true
-    }
-
-    function setEntryGpu(index, gpu) {
-        if (index < 0 || index >= root.entries.length) return false
-        const next = Array.from(root.entries)
-        const e = Object.assign({}, next[index])
-        if (gpu === "dGPU" || gpu === "iGPU") {
-            e.gpu = gpu
-        } else {
-            delete e.gpu
-        }
-        next[index] = e
-        customAppsAdapter.entries = next
-        root.changed()
-        return true
+        root.entries; root.folders
+        if (root._suspendDerivedReads) return []
+        return appStorage.rootEntriesList()
     }
 
     // Cached parse of LauncherPersist.launchParams.perAppJson.
