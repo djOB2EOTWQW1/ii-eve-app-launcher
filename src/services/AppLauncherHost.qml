@@ -31,7 +31,9 @@ Scope {
         onExited: {
             // Main shell is launched as `qs -c <name>`; the settings app and other helpers
             // use `qs -p <file>`. Only the `-c` instance owns the launcher.
-            root._kind = (/ -c /.test(String(cmdlineCollector.text || ""))) ? 1 : -1
+            const cmdline = String(cmdlineCollector.text || "")
+            // Require -c to be a whitespace-bounded token, not inside a path.
+            root._kind = (/\bqs\b.*\s-c\s/.test(cmdline)) ? 1 : -1
         }
     }
 
