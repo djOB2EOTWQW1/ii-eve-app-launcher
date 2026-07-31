@@ -36,6 +36,11 @@ Singleton {
             id: adapter
             property int iconSize: 64
             property string windowSize: "settings"
+            // launchStatsJson stores a JSON-encoded map as a *string* inside this
+            // JSON file. JsonAdapter does not support dynamic-key nested objects, so
+            // the stats map must be serialised externally. Parse cost is negligible
+            // (~dozens of bytes); do not change the storage format without also
+            // migrating ii-eve's own LauncherPersist data.
             property string launchStatsJson: "{}"
             property string recentsMode: "recent"
 
