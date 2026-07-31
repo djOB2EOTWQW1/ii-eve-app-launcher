@@ -562,8 +562,10 @@ Singleton {
             nextEntries[idx] = e
         }
 
+        root._suspendDerivedReads = true
         customAppsAdapter.folders = nextFolders
         customAppsAdapter.entries = nextEntries
+        root._suspendDerivedReads = false
         root.changed()
         return true
     }
