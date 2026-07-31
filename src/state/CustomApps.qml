@@ -986,9 +986,12 @@ Singleton {
             if (!rec) continue
             const cmd = rec.cmdline
             let matched = false
+            // MIN_DIR_LEN: exclude empty string and bare "/" — any real directory
+            // component is at least 2 characters (e.g. "/a").
+            const MIN_DIR_LEN = 2
             if (lowerPath.length > 0 && cmd.indexOf(lowerPath) >= 0) matched = true
-            else if (dir.length > 4 && cmd.indexOf(dir) >= 0) matched = true
-            else if (dir.length > 4 && rec.cwd === dir) matched = true
+            else if (dir.length >= MIN_DIR_LEN && cmd.indexOf(dir) >= 0) matched = true
+            else if (dir.length >= MIN_DIR_LEN && rec.cwd === dir) matched = true
             if (matched) out.push(w)
         }
         return out
