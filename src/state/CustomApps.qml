@@ -675,28 +675,29 @@ Singleton {
         return true
     }
 
-    function _isEntryInAnyFolder(entryIndex) {
+    function _buildFolderMemberSet() {
+        const inFolder = new Set()
         for (let i = 0; i < root.folders.length; i++) {
-            const appIndices = root.folders[i].appIndices || []
-            for (let j = 0; j < appIndices.length; j++) {
-                if (appIndices[j] === entryIndex) return true
-            }
+            const indices = root.folders[i].appIndices || []
+            for (let j = 0; j < indices.length; j++) inFolder.add(indices[j])
         }
-        return false
+        return inFolder
+    }
+
+    function _isEntryInAnyFolder(entryIndex) {
+        return root._buildFolderMemberSet().has(entryIndex)
     }
 
     function rootEntriesList() {
+        if (root._suspendDerivedReads) return []
+        const inFolder = root._buildFolderMemberSet()
         const out = []
         for (let i = 0; i < root.entries.length; i++) {
-            if (root._isEntryInAnyFolder(i)) continue
+            if (inFolder.has(i)) continue
             const e = root.entries[i]
             out.push({
-                name: e.name,
-                path: e.path,
-                icon: e.icon,
-                gpu: e.gpu,
-                kind: e.kind,
-                desktopId: e.desktopId,
+                name: e.name, path: e.path, icon: e.icon,
+                gpu: e.gpu, kind: e.kind, desktopId: e.desktopId,
                 _originalIndex: i
             })
         }
