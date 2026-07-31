@@ -293,66 +293,6 @@ Singleton {
         return true
     }
 
-    function _folderIndexOfId(id) {
-        for (let i = 0; i < root.folders.length; i++) {
-            if (root.folders[i].id === id) return i
-        }
-        return -1
-    }
-
-    function folderById(id) {
-        const i = root._folderIndexOfId(id)
-        return i >= 0 ? root.folders[i] : null
-    }
-
-    function createFolder(name) {
-        const trimmed = String(name || "").trim()
-        if (trimmed.length === 0) return ""
-        const id = "folder_" + Date.now() + "_" + Math.floor(Math.random() * 10000)
-        const next = Array.from(root.folders)
-        next.push({ id: id, name: trimmed, icon: "folder", appIndices: [] })
-        customAppsAdapter.folders = next
-        root.changed()
-        return id
-    }
-
-    function createDefaultFolder() {
-        const base = "New folder"
-        let name = base
-        let counter = 1
-        while (true) {
-            let exists = false
-            for (let i = 0; i < root.folders.length; i++) {
-                if (root.folders[i].name === name) { exists = true; break }
-            }
-            if (!exists) break
-            name = base + "(" + counter + ")"
-            counter++
-        }
-        return root.createFolder(name)
-    }
-
-    function removeFolderAt(index) {
-        if (index < 0 || index >= root.folders.length) return false
-        const next = Array.from(root.folders)
-        next.splice(index, 1)
-        customAppsAdapter.folders = next
-        root.changed()
-        return true
-    }
-
-    function moveFolder(fromIdx, toIdx) {
-        if (fromIdx < 0 || fromIdx >= root.folders.length) return false
-        if (toIdx < 0 || toIdx >= root.folders.length) return false
-        if (fromIdx === toIdx) return false
-        const next = Array.from(root.folders)
-        const [item] = next.splice(fromIdx, 1)
-        next.splice(toIdx, 0, item)
-        customAppsAdapter.folders = next
-        root.changed()
-        return true
-    }
-
     function moveAppInEntries(fromIdx, toIdx) {
         if (fromIdx < 0 || fromIdx >= root.entries.length) return false
         if (toIdx < 0 || toIdx >= root.entries.length) return false
@@ -386,182 +326,6 @@ Singleton {
 
         customAppsAdapter.entries = nextEntries
         customAppsAdapter.folders = nextFolders
-        root.changed()
-        return true
-    }
-
-    function renameFolder(folderId, newName) {
-        const fi = root._folderIndexOfId(folderId)
-        if (fi < 0) return false
-        const trimmed = String(newName || "").trim()
-        if (trimmed.length === 0) return false
-        const next = Array.from(root.folders)
-        const f = Object.assign({}, next[fi])
-        f.name = trimmed
-        next[fi] = f
-        customAppsAdapter.folders = next
-        root.changed()
-        return true
-    }
-
-    // Accent swatches offered by the folder context menu. Stored verbatim on
-    // the folder's `color`; an empty string means "theme default".
-    readonly property var folderColorPalette: [
-        "#ef5350", "#ff7043", "#ffb300", "#66bb6a",
-        "#26a69a", "#42a5f5", "#7e57c2", "#ec407a"
-    ]
-
-    // Sets (or clears, with "") a folder's accent color.
-    function setFolderColor(folderId, color) {
-        const fi = root._folderIndexOfId(folderId)
-        if (fi < 0) return false
-        const next = Array.from(root.folders)
-        const f = Object.assign({}, next[fi])
-        const c = String(color || "").trim()
-        if (c.length > 0) f.color = c
-        else delete f.color
-        next[fi] = f
-        customAppsAdapter.folders = next
-        root.changed()
-        return true
-    }
-
-    function setFolderGpu(folderId, gpu) {
-        const fi = root._folderIndexOfId(folderId)
-        if (fi < 0) return false
-
-        const nextFolders = Array.from(root.folders)
-        const f = Object.assign({}, nextFolders[fi])
-        if (gpu === "dGPU" || gpu === "iGPU") {
-            f.gpu = gpu
-        } else {
-            delete f.gpu
-        }
-        nextFolders[fi] = f
-
-        const nextEntries = Array.from(root.entries)
-        const appIndices = f.appIndices || []
-        for (let i = 0; i < appIndices.length; i++) {
-            const idx = appIndices[i]
-            if (idx < 0 || idx >= nextEntries.length) continue
-            const e = Object.assign({}, nextEntries[idx])
-            if (gpu === "dGPU" || gpu === "iGPU") {
-                e.gpu = gpu
-            } else {
-                delete e.gpu
-            }
-            nextEntries[idx] = e
-        }
-
-        root._suspendDerivedReads = true
-        customAppsAdapter.folders = nextFolders
-        customAppsAdapter.entries = nextEntries
-        root._suspendDerivedReads = false
-        root.changed()
-        return true
-    }
-
-    function renameAppAt(index, newName) {
-        if (index < 0 || index >= root.entries.length) return false
-        const trimmed = String(newName || "").trim()
-        if (trimmed.length === 0) return false
-        const next = Array.from(root.entries)
-        const e = Object.assign({}, next[index])
-        e.name = trimmed
-        next[index] = e
-        customAppsAdapter.entries = next
-        root.changed()
-        return true
-    }
-
-    function setEntryGpu(index, gpu) {
-        if (index < 0 || index >= root.entries.length) return false
-        const next = Array.from(root.entries)
-        const e = Object.assign({}, next[index])
-        if (gpu === "dGPU" || gpu === "iGPU") {
-            e.gpu = gpu
-        } else {
-            delete e.gpu
-        }
-        next[index] = e
-        customAppsAdapter.entries = next
-        root.changed()
-        return true
-    }
-
-    function addAppToFolder(folderId, entryIndex) {
-        if (entryIndex < 0 || entryIndex >= root.entries.length) return false
-        const nextFolders = Array.from(root.folders)
-        let changed = false
-        let targetFolder = null
-        for (let i = 0; i < nextFolders.length; i++) {
-            const f = Object.assign({}, nextFolders[i])
-            const appIndices = Array.from(f.appIndices || [])
-            const pos = appIndices.indexOf(entryIndex)
-            if (f.id === folderId) {
-                if (pos < 0) {
-                    appIndices.push(entryIndex)
-                    changed = true
-                }
-                targetFolder = f
-            } else if (pos >= 0) {
-                appIndices.splice(pos, 1)
-                changed = true
-            }
-            f.appIndices = appIndices
-            nextFolders[i] = f
-        }
-        if (!changed) return false
-
-        customAppsAdapter.folders = nextFolders
-
-        // Propagate folder's GPU pref to the newly added entry
-        if (targetFolder && (targetFolder.gpu === "dGPU" || targetFolder.gpu === "iGPU")) {
-            const nextEntries = Array.from(root.entries)
-            const e = Object.assign({}, nextEntries[entryIndex])
-            e.gpu = targetFolder.gpu
-            nextEntries[entryIndex] = e
-            customAppsAdapter.entries = nextEntries
-        }
-
-        root.changed()
-        return true
-    }
-
-    function moveAppInFolder(folderId, fromPos, toPos) {
-        const fi = root._folderIndexOfId(folderId)
-        if (fi < 0) return false
-        const folder = root.folders[fi]
-        const appIndices = folder.appIndices || []
-        if (fromPos < 0 || fromPos >= appIndices.length) return false
-        if (toPos < 0 || toPos >= appIndices.length) return false
-        if (fromPos === toPos) return false
-
-        const newAppIndices = Array.from(appIndices)
-        const [item] = newAppIndices.splice(fromPos, 1)
-        newAppIndices.splice(toPos, 0, item)
-
-        const nextFolders = Array.from(root.folders)
-        const f = Object.assign({}, nextFolders[fi])
-        f.appIndices = newAppIndices
-        nextFolders[fi] = f
-        customAppsAdapter.folders = nextFolders
-        root.changed()
-        return true
-    }
-
-    function removeAppFromFolder(folderId, entryIndex) {
-        const fi = root._folderIndexOfId(folderId)
-        if (fi < 0) return false
-        const next = Array.from(root.folders)
-        const f = Object.assign({}, next[fi])
-        const appIndices = Array.from(f.appIndices || [])
-        const pos = appIndices.indexOf(entryIndex)
-        if (pos < 0) return false
-        appIndices.splice(pos, 1)
-        f.appIndices = appIndices
-        next[fi] = f
-        customAppsAdapter.folders = next
         root.changed()
         return true
     }
@@ -601,40 +365,32 @@ Singleton {
         return rootEntriesList()
     }
 
-    function appsInFolder(folderId) {
-        if (root._suspendDerivedReads) return []
-        const fi = root._folderIndexOfId(folderId)
-        if (fi < 0) return []
-        const appIndices = root.folders[fi].appIndices || []
-        const out = []
-        for (let i = 0; i < appIndices.length; i++) {
-            const idx = appIndices[i]
-            if (idx < 0 || idx >= root.entries.length) continue
-            const e = root.entries[idx]
-            out.push({
-                name: e.name,
-                path: e.path,
-                icon: e.icon,
-                gpu: e.gpu,
-                kind: e.kind,
-                desktopId: e.desktopId,
-                _originalIndex: idx
-            })
-        }
-        return out
+    function renameAppAt(index, newName) {
+        if (index < 0 || index >= root.entries.length) return false
+        const trimmed = String(newName || "").trim()
+        if (trimmed.length === 0) return false
+        const next = Array.from(root.entries)
+        const e = Object.assign({}, next[index])
+        e.name = trimmed
+        next[index] = e
+        customAppsAdapter.entries = next
+        root.changed()
+        return true
     }
 
-    function folderPreviewIcons(folder, maxCount) {
-        if (!folder) return []
-        const indices = folder.appIndices || []
-        const out = []
-        const limit = Math.min(maxCount ?? 4, indices.length)
-        for (let i = 0; i < limit; i++) {
-            const idx = indices[i]
-            if (idx < 0 || idx >= root.entries.length) continue
-            out.push(root.entries[idx].icon || "")
+    function setEntryGpu(index, gpu) {
+        if (index < 0 || index >= root.entries.length) return false
+        const next = Array.from(root.entries)
+        const e = Object.assign({}, next[index])
+        if (gpu === "dGPU" || gpu === "iGPU") {
+            e.gpu = gpu
+        } else {
+            delete e.gpu
         }
-        return out
+        next[index] = e
+        customAppsAdapter.entries = next
+        root.changed()
+        return true
     }
 
     // Cached parse of LauncherPersist.launchParams.perAppJson.
@@ -692,6 +448,40 @@ Singleton {
     function activate(entry) { launcher.activate(entry) }
     function shellQuote(s) { return launcher.shellQuote(s) }
     function _buildLaunchPrefix(path) { return launcher.buildLaunchPrefix(path) }
+
+    // --- Folder management (delegated to FolderStorage sub-object) ------------
+    FolderStorage {
+        id: folderStorage
+        foldersRef: root.folders
+        entriesRef: root.entries
+        suspendedReads: root._suspendDerivedReads
+        writeFolders: function(f) { customAppsAdapter.folders = f }
+        writeEntries: function(e) { customAppsAdapter.entries = e }
+        suspendReads: function(fn) {
+            root._suspendDerivedReads = true
+            fn()
+            root._suspendDerivedReads = false
+        }
+        onChanged: function() { root.changed() }
+    }
+
+    // Forwarding stubs — keep the public API of CustomApps unchanged.
+    function _folderIndexOfId(id) { return folderStorage._folderIndexOfId(id) }
+    function folderById(id) { return folderStorage.folderById(id) }
+    function createFolder(name) { return folderStorage.createFolder(name) }
+    function createDefaultFolder() { return folderStorage.createDefaultFolder() }
+    function removeFolderAt(index) { return folderStorage.removeFolderAt(index) }
+    function moveFolder(from, to) { return folderStorage.moveFolder(from, to) }
+    function renameFolder(id, name) { return folderStorage.renameFolder(id, name) }
+    function setFolderColor(id, c) { return folderStorage.setFolderColor(id, c) }
+    function setFolderGpu(id, gpu) { return folderStorage.setFolderGpu(id, gpu) }
+    function addAppToFolder(id, idx) { return folderStorage.addAppToFolder(id, idx) }
+    function removeAppFromFolder(id, idx) { return folderStorage.removeAppFromFolder(id, idx) }
+    function moveAppInFolder(id, from, to) { return folderStorage.moveAppInFolder(id, from, to) }
+    function reorderAppInFolder(id, idxs) { return folderStorage.reorderAppInFolder(id, idxs) }
+    function appsInFolder(id) { return folderStorage.appsInFolder(id) }
+    function folderPreviewIcons(folder, max) { return folderStorage.folderPreviewIcons(folder, max) }
+    readonly property var folderColorPalette: folderStorage.folderColorPalette
 
     Timer { id: writeTimer; interval: 100; repeat: false; onTriggered: fileView.writeAdapter() }
     Timer { id: reloadTimer; interval: 100; repeat: false; onTriggered: fileView.reload() }

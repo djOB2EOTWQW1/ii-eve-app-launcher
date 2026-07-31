@@ -6,3 +6,4 @@ AppLaunchStats 1.0 AppLaunchStats.qml
 AppRunDetect 1.0 AppRunDetect.qml
 AppLaunch 1.0 AppLaunch.qml
 AppIconQueue 1.0 AppIconQueue.qml
+FolderStorage 1.0 FolderStorage.qml
