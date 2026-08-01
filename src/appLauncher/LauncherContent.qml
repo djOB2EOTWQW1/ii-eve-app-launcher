@@ -750,6 +750,9 @@ MouseArea {
             // CustomApps.folders snapshot — the cached object goes stale after
             // rename / reorder when the model rebuilds entries.
             property string folderId: ""
+            // Persist panel size across close/reopen within the session.
+            property real savedPanelW: 0
+            property real savedPanelH: 0
             readonly property var folder: {
                 if (!folderId) return null
                 const folders = CustomApps.folders || []
@@ -782,6 +785,9 @@ MouseArea {
                 registry: root.folderRegistry
                 launcher: root
                 innerLayer: innerLayerRect
+                initialPanelW: folderViewer.savedPanelW
+                initialPanelH: folderViewer.savedPanelH
+                onPanelResized: (w, h) => { folderViewer.savedPanelW = w; folderViewer.savedPanelH = h }
                 onClosed: folderViewer.close()
                 onRenameAppRequested: (appIndex, currentName) => renameDialog.openForApp(appIndex, currentName)
                 // The viewer swallows backdrop / empty-panel right-clicks so they

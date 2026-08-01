@@ -40,11 +40,19 @@ Item {
     // Folder-scoped search query (#4). Filters this folder's apps only.
     property string searchText: ""
 
-    // Panel size. Bound to a sensible default; the corner resize grip assigns
-    // these directly (breaking the binding) so the user can size the panel.
-    // A fresh open (new instance) restores the default.
-    property real panelW: Math.max(300, Math.min((root.width || 700) - 120, 440))
-    property real panelH: Math.max(260, Math.min((root.height || 700) - 140, 420))
+    // Panel size. Seed with caller-supplied values (> 0) so the last-used size
+    // survives folder close/reopen within the session. Falls back to a
+    // screen-relative default on first open (initialPanelW/H == 0).
+    property real initialPanelW: 0
+    property real initialPanelH: 0
+    // Emitted every time the resize grip changes the panel size so the Loader
+    // can persist the values across re-instantiation.
+    signal panelResized(real w, real h)
+
+    property real panelW: initialPanelW > 0
+        ? initialPanelW : Math.max(300, Math.min((root.width || 700) - 120, 440))
+    property real panelH: initialPanelH > 0
+        ? initialPanelH : Math.max(260, Math.min((root.height || 700) - 140, 420))
 
     // Folder-internal drag-reorder state. Positions are indexes into
     // folder.appIndices, not entries indexes.
@@ -809,6 +817,7 @@ Item {
                 const p = mapToItem(root, m.x, m.y)
                 root.panelW = Math.max(300, Math.min(p.x - folderPanel.x, root.width - folderPanel.x - 8))
                 root.panelH = Math.max(260, Math.min(p.y - folderPanel.y, root.height - folderPanel.y - 8))
+                root.panelResized(root.panelW, root.panelH)
             }
 
             MaterialSymbol {
