@@ -10,4 +10,10 @@ Singleton {
     property bool appLauncherOpen: false
     property bool binarySelectorOpen: false
     property string binarySelectorTargetFolderId: ""
+
+    onAppLauncherOpenChanged: {
+        if (appLauncherOpen && typeof CustomApps !== "undefined") {
+            CustomApps.updateDependencies()
+        }
+    }
 }

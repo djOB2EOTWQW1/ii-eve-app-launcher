@@ -43,6 +43,7 @@ Singleton {
     signal addRejected(string reason)
 
     Process {
+        id: wineCheck
         running: true
         command: ["bash", "-c", "command -v wine"]
         onExited: (exitCode, exitStatus) => {
@@ -51,6 +52,7 @@ Singleton {
     }
 
     Process {
+        id: portprotonCheck
         running: true
         command: ["bash", "-c", "command -v portproton"]
         onExited: (exitCode, exitStatus) => {
@@ -59,11 +61,18 @@ Singleton {
     }
 
     Process {
+        id: gtkLaunchCheck
         running: true
         command: ["bash", "-c", "command -v gtk-launch"]
         onExited: (exitCode, exitStatus) => {
             root.gtkLaunchPresent = (exitCode === 0)
         }
+    }
+
+    function updateDependencies() {
+        wineCheck.running = true
+        portprotonCheck.running = true
+        gtkLaunchCheck.running = true
     }
 
     Process {
@@ -253,6 +262,7 @@ Singleton {
     function reorderAppInFolder(id, idxs) { return folderStorage.reorderAppInFolder(id, idxs) }
     function appsInFolder(id) { return folderStorage.appsInFolder(id) }
     function folderPreviewIcons(folder, max) { return folderStorage.folderPreviewIcons(folder, max) }
+    function folderGpuForApp(idx) { return folderStorage.folderGpuForApp(idx) }
     readonly property var folderColorPalette: folderStorage.folderColorPalette
 
     Timer { id: writeTimer; interval: 100; repeat: false; onTriggered: fileView.writeAdapter() }

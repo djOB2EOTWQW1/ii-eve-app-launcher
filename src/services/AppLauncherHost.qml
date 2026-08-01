@@ -33,7 +33,7 @@ Scope {
             // use `qs -p <file>`. Only the `-c` instance owns the launcher.
             const cmdline = String(cmdlineCollector.text || "")
             // Require -c to be a whitespace-bounded token, not inside a path.
-            root._kind = (/\bqs\b.*\s-c\s/.test(cmdline)) ? 1 : -1
+            root._kind = (/(?:^|\/)(?:qs|quickshell)\b.*\s-c\s/.test(cmdline)) ? 1 : -1
         }
     }
 

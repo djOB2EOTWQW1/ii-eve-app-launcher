@@ -65,7 +65,7 @@ QtObject {
             if (!e || !e.path) continue
             const st = map[e.path]
             if (!st) continue
-            out.push({ name: e.name, path: e.path, icon: e.icon, gpu: e.gpu,
+            out.push({ name: e.name, path: e.path, icon: e.icon, gpu: (e.gpu || CustomApps.folderGpuForApp(i)),
                 kind: e.kind, desktopId: e.desktopId, _originalIndex: i,
                 _count: st.count || 0, _last: st.last || 0 })
         }
@@ -75,20 +75,20 @@ QtObject {
     readonly property var recentApps: {
         root.entriesRef; root.launchStatsMap
         const arr = root._statsEntriesList()
-        arr.sort((a, b) => b._last - a._last)
+        arr.sort((a, b) => (b._last - a._last) || a.name.localeCompare(b.name))
         return arr.slice(0, 12)
     }
 
     readonly property var frequentApps: {
         root.entriesRef; root.launchStatsMap
         const arr = root._statsEntriesList()
-        arr.sort((a, b) => b._count - a._count)
+        arr.sort((a, b) => (b._count - a._count) || a.name.localeCompare(b.name))
         return arr.slice(0, 12)
     }
 
     function topApps(n) {
         const arr = root._statsEntriesList()
-        arr.sort((a, b) => b._count - a._count)
+        arr.sort((a, b) => (b._count - a._count) || a.name.localeCompare(b.name))
         return arr.slice(0, n ?? 5)
     }
 }

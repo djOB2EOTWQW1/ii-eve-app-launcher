@@ -61,6 +61,15 @@ QtObject {
                 root.onLaunched(path)
                 return
             }
+            if (useDGpu && (!entry.desktopId || !root.gtkLaunchPresent)) {
+                Quickshell.execDetached({
+                    command: [...envPrefix, "bash", "-c",
+                        "EXEC=$(awk '/^Exec=/ { sub(/^Exec=/, \"\"); gsub(/%[A-Za-z]/, \"\"); print; exit }' \"$1\"); eval \"exec $EXEC\"",
+                        "_", path]
+                })
+                root.onLaunched(path)
+                return
+            }
             if (de) { de.execute(); root.onLaunched(path); return }
             if (lower.endsWith('.desktop')) {
                 Quickshell.execDetached({ command: [...envPrefix, "gio", "launch", path] })
@@ -89,7 +98,7 @@ QtObject {
         const prefix = root.buildLaunchPrefix(path)
         const quoted = root.shellQuote(path)
         const dir = root.shellQuote(path.substring(0, path.lastIndexOf('/')) || '/')
-        const cmdBody = "exec " + (prefix.length > 0 ? prefix + " " : "") + quoted
+        const cmdBody = "exec env " + (prefix.length > 0 ? prefix + " " : "") + quoted
         Quickshell.execDetached({
             command: [...envPrefix, "bash", "-c",
                 "chmod +x " + quoted + " 2>/dev/null; cd " + dir + " 2>/dev/null; " + cmdBody]

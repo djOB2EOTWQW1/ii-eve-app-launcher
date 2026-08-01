@@ -121,24 +121,7 @@ QtObject {
         }
         nextFolders[fi] = f
 
-        const nextEntries = Array.from(root.entriesRef)
-        const appIndices = f.appIndices || []
-        for (let i = 0; i < appIndices.length; i++) {
-            const idx = appIndices[i]
-            if (idx < 0 || idx >= nextEntries.length) continue
-            const e = Object.assign({}, nextEntries[idx])
-            if (gpu === "dGPU" || gpu === "iGPU") {
-                e.gpu = gpu
-            } else {
-                delete e.gpu
-            }
-            nextEntries[idx] = e
-        }
-
-        root.suspendReads(function() {
-            root.writeFolders(nextFolders)
-            root.writeEntries(nextEntries)
-        })
+        root.writeFolders(nextFolders)
         root.onChanged()
         return true
     }
@@ -168,15 +151,6 @@ QtObject {
         if (!changed) return false
 
         root.writeFolders(nextFolders)
-
-        // Propagate folder's GPU pref to the newly added entry
-        if (targetFolder && (targetFolder.gpu === "dGPU" || targetFolder.gpu === "iGPU")) {
-            const nextEntries = Array.from(root.entriesRef)
-            const e = Object.assign({}, nextEntries[entryIndex])
-            e.gpu = targetFolder.gpu
-            nextEntries[entryIndex] = e
-            root.writeEntries(nextEntries)
-        }
 
         root.onChanged()
         return true
@@ -246,7 +220,7 @@ QtObject {
                 name: e.name,
                 path: e.path,
                 icon: e.icon,
-                gpu: e.gpu,
+                gpu: e.gpu || root.foldersRef[fi].gpu,
                 kind: e.kind,
                 desktopId: e.desktopId,
                 _originalIndex: idx
@@ -266,5 +240,13 @@ QtObject {
             out.push(root.entriesRef[idx].icon || "")
         }
         return out
+    }
+
+    function folderGpuForApp(idx) {
+        for (let i = 0; i < root.foldersRef.length; i++) {
+            const f = root.foldersRef[i]
+            if (f.gpu && (f.appIndices || []).indexOf(idx) >= 0) return f.gpu
+        }
+        return undefined
     }
 }

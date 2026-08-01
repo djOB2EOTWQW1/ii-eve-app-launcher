@@ -91,8 +91,8 @@ MouseArea {
         if (!e) return null
         let w = _entryWrapperCache[i]
         if (!w || w.name !== e.name || w.path !== e.path || w.icon !== e.icon
-                || w.gpu !== e.gpu || w.kind !== e.kind || w.desktopId !== e.desktopId) {
-            w = { name: e.name, path: e.path, icon: e.icon, gpu: e.gpu,
+                || w.gpu !== (e.gpu || CustomApps.folderGpuForApp(i)) || w.kind !== e.kind || w.desktopId !== e.desktopId) {
+            w = { name: e.name, path: e.path, icon: e.icon, gpu: (e.gpu || CustomApps.folderGpuForApp(i)),
                   kind: e.kind, desktopId: e.desktopId, _originalIndex: i }
             _entryWrapperCache[i] = w
         }
@@ -181,7 +181,7 @@ MouseArea {
             if (s >= 0) scored.push({ score: s, idx: i })
         }
         // Stable sort: higher score first; ties keep original order.
-        scored.sort((a, b) => b.score - a.score)
+        scored.sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
         for (let i = 0; i < scored.length; i++) {
             const w = root._entryWrapper(scored[i].idx)
             if (w) out.push(w)
