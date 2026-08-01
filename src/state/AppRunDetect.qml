@@ -5,8 +5,11 @@ import Quickshell.Hyprland
 import qs.services
 
 // Running-window detection sub-object owned by CustomApps.
-QtObject {
+// Must be Item (not QtObject) — QtObject has no default property, so
+// Process/Timer/Connections children would fail to instantiate.
+Item {
     id: root
+    visible: false
 
     // Injected by owner.
     property var entriesRef: []

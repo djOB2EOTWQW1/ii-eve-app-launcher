@@ -5,8 +5,11 @@ import qs.modules.common
 import qs.services
 
 // Async icon extraction queue — owned by CustomApps.
-QtObject {
+// Must be Item (not QtObject) — QtObject has no default property, so
+// Process/Timer children would fail to instantiate.
+Item {
     id: root
+    visible: false
 
     property string iconCacheDir: ""
     property string exeIconScript: ""
