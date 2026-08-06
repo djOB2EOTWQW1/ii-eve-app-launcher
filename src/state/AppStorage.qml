@@ -1,5 +1,7 @@
 import QtQuick
+import Quickshell.Io
 import qs.modules.common
+import qs.modules.common.functions
 import qs.services
 
 // App-entry storage sub-object owned by CustomApps.
@@ -71,7 +73,10 @@ QtObject {
             return false
         }
         const ext = basename.substring(dot + 1).toLowerCase()
-        return root.binaryExtensions.indexOf(ext) >= 0
+        for (let i = 0; i < root.binaryExtensions.length; i++) {
+            if (root.binaryExtensions[i] === ext) return true
+        }
+        return false
     }
 
     function addApp(filePath) {

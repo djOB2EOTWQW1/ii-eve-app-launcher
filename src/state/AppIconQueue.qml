@@ -2,6 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.modules.common
+import qs.modules.common.functions
+import qs.modules.common.models
 import qs.services
 
 // Async icon extraction queue — owned by CustomApps.
@@ -92,23 +94,32 @@ Item {
         root._processSiblingQueue()
     }
 
+    function _iconExists(name) {
+        try {
+            if (typeof AppSearch !== "undefined" && AppSearch.iconExists) {
+                return AppSearch.iconExists(name)
+            }
+        } catch (e) {}
+        return false
+    }
+
     function guessIconFor(path) {
         const basename = path.split('/').pop()
         const d = basename.lastIndexOf('.')
         const stem = (d > 0) ? basename.substring(0, d) : basename
         if (basename.toLowerCase().endsWith('.exe')) {
-            if (AppSearch.iconExists(stem)) return stem
+            if (root._iconExists(stem)) return stem
             const lower = stem.toLowerCase()
-            if (AppSearch.iconExists(lower)) return lower
+            if (root._iconExists(lower)) return lower
             return "wine"
         }
         const entry = DesktopEntries.byId(stem)
         if (entry) return entry.icon
-        if (AppSearch.iconExists(stem)) return stem
+        if (root._iconExists(stem)) return stem
         const lower = stem.toLowerCase()
-        if (AppSearch.iconExists(lower)) return lower
+        if (root._iconExists(lower)) return lower
         const kebab = lower.replace(/\s+/g, "-")
-        if (AppSearch.iconExists(kebab)) return kebab
+        if (root._iconExists(kebab)) return kebab
         return "application-x-executable"
     }
 
