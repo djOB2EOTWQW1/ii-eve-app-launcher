@@ -14,7 +14,7 @@ import QtQuick.Layouts
 ContentPage {
     id: page
     forceWidth: true
-    interactive: false
+    interactive: true
 
     property var registry: null
 
@@ -320,6 +320,96 @@ ContentPage {
                 }
             }
 
+        }
+    }
+
+    ContentSection {
+        icon: "bug_report"
+        title: Translation.tr("Diagnostics & Logs")
+        Layout.fillWidth: true
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 16
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                StyledText {
+                    text: Translation.tr("System Log File (/tmp/applauncher.log)")
+                    color: Appearance.colors.colOnLayer1
+                    font.weight: Font.Medium
+                }
+
+                StyledText {
+                    text: Translation.tr("Logs system info, app additions, failures, launches, and errors. Version: %1").arg(Logger.version)
+                    color: Appearance.colors.colSubtext
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                }
+
+                StyledText {
+                    visible: (Logger.copyStatusText || "").length > 0
+                    text: "✓ " + Logger.copyStatusText
+                    color: Appearance.colors.colPrimary
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    font.weight: Font.Medium
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                }
+            }
+
+            RippleButton {
+                id: quickExtractLogsBtn
+                buttonRadius: Appearance.rounding.normal
+                implicitWidth: quickExtractRow.implicitWidth + 24
+                implicitHeight: 38
+                onClicked: Logger.extractLogs()
+                colBackground: (Logger.copyStatusText || "").length > 0
+                    ? Appearance.colors.colPrimary
+                    : Appearance.colors.colLayer1
+                colBackgroundHover: (Logger.copyStatusText || "").length > 0
+                    ? Appearance.colors.colPrimaryHover
+                    : Appearance.colors.colLayer1Hover
+
+                Behavior on colBackground {
+                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                }
+
+                RowLayout {
+                    id: quickExtractRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    MaterialSymbol {
+                        text: (Logger.copyStatusText || "").length > 0 ? "check" : "description"
+                        iconSize: 18
+                        color: (Logger.copyStatusText || "").length > 0
+                            ? Appearance.colors.colOnPrimary
+                            : Appearance.colors.colOnLayer1
+                    }
+
+                    StyledText {
+                        text: (Logger.copyStatusText || "").length > 0
+                            ? Translation.tr("Logs saved")
+                            : Translation.tr("Extract logs")
+                        color: (Logger.copyStatusText || "").length > 0
+                            ? Appearance.colors.colOnPrimary
+                            : Appearance.colors.colOnLayer1
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        font.weight: Font.Medium
+                    }
+                }
+
+                VimiumTarget {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.rightMargin: -5
+                    anchors.topMargin: -5
+                    registry: page.registry
+                    onActivated: Logger.extractLogs()
+                }
+            }
         }
     }
 }

@@ -15,7 +15,7 @@ import Quickshell
 ContentPage {
     id: page
     forceWidth: true
-    interactive: false
+    interactive: true
 
     property var registry: null
 

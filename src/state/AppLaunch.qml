@@ -49,6 +49,7 @@ QtObject {
 
     function launch(entry) {
         if (!entry || !entry.path) return
+        Logger.logLaunch(entry.name || entry.path, entry.path, entry.gpu, "")
         const useDGpu = entry.gpu === "dGPU" && GpuInfo.hybrid
         const envList = useDGpu ? GpuInfo.dGpuEnv : []
         const envPrefix = envList.length > 0 ? ["env", ...envList] : []

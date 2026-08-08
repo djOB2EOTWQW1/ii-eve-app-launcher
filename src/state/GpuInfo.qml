@@ -23,6 +23,8 @@ Singleton {
     property bool hybrid: false
     property string dGpuVendor: ""
     property var dGpuEnv: []
+    property var gpuList: []
+    property string summary: ""
 
     Process {
         id: lspciProc
@@ -43,15 +45,19 @@ Singleton {
         let hasAmd = false
         let hasIntel = false
         let count = 0
+        const detected = []
         for (let i = 0; i < lines.length; i++) {
-            const line = lines[i]
-            if (line.trim().length === 0) continue
+            const line = lines[i].trim()
+            if (line.length === 0) continue
             count++
+            detected.push(line)
             const lower = line.toLowerCase()
             if (lower.indexOf("nvidia") >= 0) hasNvidia = true
             else if (lower.indexOf("amd") >= 0 || lower.indexOf("advanced micro devices") >= 0 || lower.indexOf("ati ") >= 0) hasAmd = true
             else if (lower.indexOf("intel") >= 0) hasIntel = true
         }
+        root.gpuList = detected
+        root.summary = detected.join(" | ")
 
         if (count < 2) {
             root.hybrid = false

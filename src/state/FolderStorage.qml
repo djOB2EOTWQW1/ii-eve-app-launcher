@@ -39,6 +39,7 @@ QtObject {
         next.push({ id: id, name: trimmed, icon: "folder", appIndices: [] })
         root.writeFolders(next)
         root.onChanged()
+        Logger.logInfo("FOLDER", `Created folder "${trimmed}" (id: ${id})`)
         return id
     }
 
@@ -60,6 +61,8 @@ QtObject {
 
     function removeFolderAt(index) {
         if (index < 0 || index >= root.foldersRef.length) return false
+        const folder = root.foldersRef[index]
+        if (folder) Logger.logRemove("folder", folder.name || folder.id)
         const next = Array.from(root.foldersRef)
         next.splice(index, 1)
         root.writeFolders(next)
@@ -76,6 +79,7 @@ QtObject {
         next.splice(toIdx, 0, item)
         root.writeFolders(next)
         root.onChanged()
+        Logger.logInfo("FOLDER", `Moved folder from index ${fromIdx} to ${toIdx}`)
         return true
     }
 
@@ -84,12 +88,14 @@ QtObject {
         if (fi < 0) return false
         const trimmed = String(newName || "").trim()
         if (trimmed.length === 0) return false
+        const oldName = root.foldersRef[fi].name
         const next = Array.from(root.foldersRef)
         const f = Object.assign({}, next[fi])
         f.name = trimmed
         next[fi] = f
         root.writeFolders(next)
         root.onChanged()
+        Logger.logInfo("FOLDER", `Renamed folder "${oldName}" -> "${trimmed}" (id: ${folderId})`)
         return true
     }
 
@@ -105,6 +111,7 @@ QtObject {
         next[fi] = f
         root.writeFolders(next)
         root.onChanged()
+        Logger.logInfo("FOLDER", `Set folder color: ${folderId} -> ${c || "default"}`)
         return true
     }
 
@@ -123,6 +130,7 @@ QtObject {
 
         root.writeFolders(nextFolders)
         root.onChanged()
+        Logger.logInfo("FOLDER", `Set folder GPU: ${folderId} -> ${gpu || "default"}`)
         return true
     }
 
@@ -153,6 +161,7 @@ QtObject {
         root.writeFolders(nextFolders)
 
         root.onChanged()
+        Logger.logInfo("FOLDER", `Added app index ${entryIndex} to folder ${folderId}`)
         return true
     }
 
@@ -169,6 +178,7 @@ QtObject {
         next[fi] = f
         root.writeFolders(next)
         root.onChanged()
+        Logger.logInfo("FOLDER", `Removed app index ${entryIndex} from folder ${folderId}`)
         return true
     }
 

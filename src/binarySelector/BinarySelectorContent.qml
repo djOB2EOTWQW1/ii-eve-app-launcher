@@ -50,8 +50,9 @@ MouseArea {
     function selectApp(entry) {
         if (!entry) return
         const targetFolder = LauncherState.binarySelectorTargetFolderId
-        CustomApps.addDesktopApp(entry)
         const id = String(entry.id || entry.name || "").trim()
+        Logger.logAddAttempt("apps", id, entry.name || id, targetFolder)
+        CustomApps.addDesktopApp(entry)
         if (id.length > 0) {
             let idx = CustomApps.indexOfPath(`desktop://${id}`)
             if (idx < 0) {
@@ -160,6 +161,7 @@ MouseArea {
         }
         const targetFolder = LauncherState.binarySelectorTargetFolderId
         const path = FileUtils.trimFileProtocol(filePath)
+        Logger.logAddAttempt("files", path, path, targetFolder)
         CustomApps.addApp(path)
         if (targetFolder.length > 0) {
             let idx = CustomApps.indexOfPath(path)

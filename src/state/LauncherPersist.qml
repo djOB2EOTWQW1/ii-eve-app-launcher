@@ -19,6 +19,9 @@ Singleton {
     property alias recentsMode: adapter.recentsMode
     property alias launchParams: adapter.launchParams
 
+    onIconSizeChanged: Logger.logInfo("SETTINGS", "Changed icon size: " + iconSize)
+    onWindowSizeChanged: Logger.logInfo("SETTINGS", "Changed window mode: " + windowSize)
+
     Timer { id: writeTimer; interval: 100; onTriggered: fileView.writeAdapter() }
     Timer { id: reloadTimer; interval: 100; onTriggered: fileView.reload() }
 

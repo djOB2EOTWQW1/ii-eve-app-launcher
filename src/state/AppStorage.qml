@@ -59,12 +59,6 @@ QtObject {
         return -1
     }
 
-    readonly property var nonBinaryExtensions: [
-        "txt", "md", "json", "xml", "html", "css", "png", "jpg", "jpeg",
-        "gif", "svg", "webp", "pdf", "zip", "tar", "gz", "xz", "7z", "rar",
-        "mp3", "flac", "wav", "ogg", "mp4", "mkv", "avi", "webm", "iso"
-    ]
-
     function isLikelyBinary(path) {
         if (!path) return false
         const s = String(path)
@@ -72,15 +66,14 @@ QtObject {
         if (basename.length === 0) return false
         const dot = basename.lastIndexOf('.')
         if (dot === 0) return false
-        if (dot < 0) return true
+        if (dot < 0) {
+            for (let i = 0; i < root.binaryDirPrefixes.length; i++) {
+                if (s.startsWith(root.binaryDirPrefixes[i])) return true
+            }
+            return false
+        }
         const ext = basename.substring(dot + 1).toLowerCase()
-        for (let i = 0; i < root.nonBinaryExtensions.length; i++) {
-            if (root.nonBinaryExtensions[i] === ext) return false
-        }
-        for (let i = 0; i < root.binaryExtensions.length; i++) {
-            if (root.binaryExtensions[i] === ext) return true
-        }
-        return true
+        return root.binaryExtensions.indexOf(ext) >= 0
     }
 
     function addApp(filePath) {
@@ -89,6 +82,7 @@ QtObject {
         if (root.indexOfPath(path) !== -1) return true
         if (path.toLowerCase().endsWith('.desktop')) return root._addDesktopFromFile(path)
         if (!root.isLikelyBinary(path)) {
+            Logger.logAddRejected(path, "File is not recognized as a binary")
             root.onRejected(path)
             return false
         }
@@ -96,10 +90,12 @@ QtObject {
         const d = basename.lastIndexOf('.')
         const name = (d > 0) ? basename.substring(0, d) : basename
         const icon = root.guessIconFor(path)
+        const appId = root._newAppId()
         const next = Array.from(root.entriesRef)
-        next.push({ appId: root._newAppId(), name: name, path: path, icon: icon })
+        next.push({ appId: appId, name: name, path: path, icon: icon })
         root.writeEntries(next)
         root.onChanged()
+        Logger.logAddSuccess(appId, name, path, icon, "binary", "")
         if (path.toLowerCase().endsWith('.exe')) {
             root.enqueueExeIcon(path, root.exeIconCachePath(path))
         } else if (icon === "application-x-executable") {
@@ -133,17 +129,22 @@ QtObject {
         const path = "desktop://" + finalId
         if (root.indexOfPath(path) !== -1) return true
 
+        const appId = root._newAppId()
+        const appName = (de && de.name) ? de.name : finalId
+        const appIcon = (de && de.icon) ? de.icon : "application-x-executable"
+
         const next = Array.from(root.entriesRef)
         next.push({
-            appId: root._newAppId(),
-            name: (de && de.name) ? de.name : finalId,
+            appId: appId,
+            name: appName,
             path: path,
-            icon: (de && de.icon) ? de.icon : "application-x-executable",
+            icon: appIcon,
             kind: "desktop",
             desktopId: finalId
         })
         root.writeEntries(next)
         root.onChanged()
+        Logger.logAddSuccess(appId, appName, path, appIcon, "desktop", "")
         return true
     }
 
@@ -171,6 +172,8 @@ QtObject {
     function removeAppAt(index) {
         const entries = root.entriesRef
         if (index < 0 || index >= entries.length) return false
+        const targetApp = entries[index]
+        if (targetApp) Logger.logRemove("app", targetApp.name || targetApp.path)
         const nextEntries = Array.from(entries)
         nextEntries.splice(index, 1)
         const nextFolders = Array.from(root.foldersRef)
@@ -199,10 +202,12 @@ QtObject {
         if (index < 0 || index >= entries.length) return false
         const trimmed = String(newName || "").trim()
         if (trimmed.length === 0) return false
+        const oldName = entries[index].name
         const next = Array.from(entries)
         next[index] = Object.assign({}, next[index], { name: trimmed })
         root.writeEntries(next)
         root.onChanged()
+        Logger.logInfo("APP", `Renamed app at index ${index}: "${oldName}" -> "${trimmed}"`)
         return true
     }
 
@@ -216,6 +221,7 @@ QtObject {
         next[index] = e
         root.writeEntries(next)
         root.onChanged()
+        Logger.logInfo("APP", `Set app GPU at index ${index}: ${gpu || "default"}`)
         return true
     }
 
@@ -245,6 +251,7 @@ QtObject {
         root.writeEntries(nextEntries)
         root.writeFolders(nextFolders)
         root.onChanged()
+        Logger.logInfo("APP", `Moved app from index ${fromIdx} to ${toIdx}`)
         return true
     }
 

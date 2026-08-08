@@ -1,4 +1,5 @@
 import qs
+import "../../state"
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -82,6 +83,58 @@ Item {
                     family: Appearance.font.family.title
                     pixelSize: Appearance.font.pixelSize.large
                     variableAxes: Appearance.font.variableAxes.title
+                }
+            }
+
+            RippleButton {
+                id: extractLogsBtn
+                buttonRadius: Appearance.rounding.full
+                implicitWidth: extractLogsRow.implicitWidth + 24
+                implicitHeight: 36
+                onClicked: Logger.extractLogs()
+                colBackground: (Logger.copyStatusText || "").length > 0
+                    ? Appearance.colors.colPrimary
+                    : Appearance.colors.colLayer1
+                colBackgroundHover: (Logger.copyStatusText || "").length > 0
+                    ? Appearance.colors.colPrimaryHover
+                    : Appearance.colors.colLayer1Hover
+
+                Behavior on colBackground {
+                    animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
+                }
+
+                RowLayout {
+                    id: extractLogsRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    MaterialSymbol {
+                        text: (Logger.copyStatusText || "").length > 0 ? "check" : "bug_report"
+                        iconSize: 18
+                        color: (Logger.copyStatusText || "").length > 0
+                            ? Appearance.colors.colOnPrimary
+                            : Appearance.colors.colOnLayer1
+                    }
+
+                    StyledText {
+                        text: (Logger.copyStatusText || "").length > 0
+                            ? Translation.tr("Logs saved")
+                            : Translation.tr("Extract logs")
+                        color: (Logger.copyStatusText || "").length > 0
+                            ? Appearance.colors.colOnPrimary
+                            : Appearance.colors.colOnLayer1
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        font.weight: Font.Medium
+                    }
+                }
+
+                VimiumTarget {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.rightMargin: -5
+                    anchors.topMargin: -5
+                    registry: root.registry
+                    onActivated: Logger.extractLogs()
                 }
             }
         }
