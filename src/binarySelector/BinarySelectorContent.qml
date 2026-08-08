@@ -50,9 +50,19 @@ MouseArea {
     function selectApp(entry) {
         if (!entry) return
         const targetFolder = LauncherState.binarySelectorTargetFolderId
-        if (CustomApps.addDesktopApp(entry.id) && targetFolder.length > 0) {
-            const idx = CustomApps.indexOfPath(`desktop://${entry.id}`)
-            if (idx >= 0) CustomApps.addAppToFolder(targetFolder, idx)
+        CustomApps.addDesktopApp(entry)
+        const id = String(entry.id || entry.name || "").trim()
+        if (id.length > 0) {
+            let idx = CustomApps.indexOfPath(`desktop://${id}`)
+            if (idx < 0) {
+                const stem = id.toLowerCase().endsWith('.desktop') ? id.substring(0, id.length - 8) : id
+                let de = DesktopEntries.byId(stem)
+                if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(stem)
+                if (de && de.id) idx = CustomApps.indexOfPath(`desktop://${de.id}`)
+            }
+            if (idx >= 0 && targetFolder.length > 0) {
+                CustomApps.addAppToFolder(targetFolder, idx)
+            }
         }
         rootArea.filterText = "";
         LauncherState.binarySelectorTargetFolderId = ""
@@ -84,7 +94,7 @@ MouseArea {
 
     focus: true
     hoverEnabled: true
-    acceptedButtons: Qt.LeftButton | Qt.BackButton | Qt.ForwardButton
+    acceptedButtons: Qt.BackButton | Qt.ForwardButton
 
     // The Loader recreates this content on every open, so onCompleted fires
     // exactly when the picker opens: grab keyboard focus (the window uses
@@ -149,9 +159,17 @@ MouseArea {
             return;
         }
         const targetFolder = LauncherState.binarySelectorTargetFolderId
-        CustomApps.addApp(filePath)
+        const path = FileUtils.trimFileProtocol(filePath)
+        CustomApps.addApp(path)
         if (targetFolder.length > 0) {
-            const idx = CustomApps.indexOfPath(filePath)
+            let idx = CustomApps.indexOfPath(path)
+            if (idx < 0 && path.toLowerCase().endsWith('.desktop')) {
+                const base = path.split('/').pop()
+                const stem = base.substring(0, base.length - 8)
+                let de = DesktopEntries.byId(stem)
+                if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(stem)
+                if (de && de.id) idx = CustomApps.indexOfPath(`desktop://${de.id}`)
+            }
             if (idx >= 0) CustomApps.addAppToFolder(targetFolder, idx)
         }
         rootArea.filterText = "";
@@ -425,15 +443,6 @@ MouseArea {
                             height: grid.cellHeight
                             onActivated: rootArea.selectFile(modelData.filePath, modelData.fileIsDir)
                         }
-
-                        layer.enabled: true
-                        layer.effect: OpacityMask {
-                            maskSource: Rectangle {
-                                width: gridRegion.width
-                                height: gridRegion.height
-                                radius: background.radius
-                            }
-                        }
                     }
 
                     GridView {
@@ -500,15 +509,6 @@ MouseArea {
                                         text: appItem.modelData?.name || ""
                                     }
                                 }
-                            }
-                        }
-
-                        layer.enabled: true
-                        layer.effect: OpacityMask {
-                            maskSource: Rectangle {
-                                width: gridRegion.width
-                                height: gridRegion.height
-                                radius: background.radius
                             }
                         }
                     }

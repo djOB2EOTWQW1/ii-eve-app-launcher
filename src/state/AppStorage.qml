@@ -59,6 +59,12 @@ QtObject {
         return -1
     }
 
+    readonly property var nonBinaryExtensions: [
+        "txt", "md", "json", "xml", "html", "css", "png", "jpg", "jpeg",
+        "gif", "svg", "webp", "pdf", "zip", "tar", "gz", "xz", "7z", "rar",
+        "mp3", "flac", "wav", "ogg", "mp4", "mkv", "avi", "webm", "iso"
+    ]
+
     function isLikelyBinary(path) {
         if (!path) return false
         const s = String(path)
@@ -66,23 +72,21 @@ QtObject {
         if (basename.length === 0) return false
         const dot = basename.lastIndexOf('.')
         if (dot === 0) return false
-        if (dot < 0) {
-            for (let i = 0; i < root.binaryDirPrefixes.length; i++) {
-                if (s.startsWith(root.binaryDirPrefixes[i])) return true
-            }
-            return false
-        }
+        if (dot < 0) return true
         const ext = basename.substring(dot + 1).toLowerCase()
+        for (let i = 0; i < root.nonBinaryExtensions.length; i++) {
+            if (root.nonBinaryExtensions[i] === ext) return false
+        }
         for (let i = 0; i < root.binaryExtensions.length; i++) {
             if (root.binaryExtensions[i] === ext) return true
         }
-        return false
+        return true
     }
 
     function addApp(filePath) {
         const path = FileUtils.trimFileProtocol(filePath)
         if (!path || path.length === 0) return false
-        if (root.indexOfPath(path) !== -1) return false
+        if (root.indexOfPath(path) !== -1) return true
         if (path.toLowerCase().endsWith('.desktop')) return root._addDesktopFromFile(path)
         if (!root.isLikelyBinary(path)) {
             root.onRejected(path)
@@ -104,24 +108,39 @@ QtObject {
         return true
     }
 
-    function addDesktopApp(desktopId) {
-        const id = String(desktopId || "").trim()
-        if (id.length === 0) return false
-        const de = DesktopEntries.byId(id)
-        if (!de) {
-            root.onRejected(id)
+    function addDesktopApp(target) {
+        if (!target) return false
+        let de = null
+        let id = ""
+
+        if (typeof target === "string") {
+            id = String(target || "").trim()
+            if (id.length === 0) return false
+            de = DesktopEntries.byId(id)
+            if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(id)
+            const stem = id.toLowerCase().endsWith('.desktop') ? id.substring(0, id.length - 8) : id
+            if (!de) de = DesktopEntries.byId(stem)
+            if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(stem)
+        } else if (typeof target === "object") {
+            de = target
+            id = String(de.id || de.name || "").trim()
+            if (id.length === 0) return false
+        } else {
             return false
         }
-        const path = "desktop://" + id
-        if (root.indexOfPath(path) !== -1) return false
+
+        const finalId = (de && de.id) ? de.id : id
+        const path = "desktop://" + finalId
+        if (root.indexOfPath(path) !== -1) return true
+
         const next = Array.from(root.entriesRef)
         next.push({
             appId: root._newAppId(),
-            name: de.name || id,
+            name: (de && de.name) ? de.name : finalId,
             path: path,
-            icon: de.icon || "application-x-executable",
+            icon: (de && de.icon) ? de.icon : "application-x-executable",
             kind: "desktop",
-            desktopId: id
+            desktopId: finalId
         })
         root.writeEntries(next)
         root.onChanged()

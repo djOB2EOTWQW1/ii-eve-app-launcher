@@ -390,6 +390,7 @@ Item {
                 ScrollBar.vertical: StyledScrollBar {}
 
                 model: {
+                    const _c = CustomApps._changeCount
                     const _e = CustomApps.entries
                     const _f = CustomApps.folders
                     if (!root.folder) return []

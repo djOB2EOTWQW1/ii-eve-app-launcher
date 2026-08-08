@@ -157,6 +157,7 @@ MouseArea {
     // Folder objects pass through unwrapped — the delegate identifies them by
     // the presence of `appIndices` (folders have it, root entries don't).
     readonly property var gridModel: {
+        CustomApps._changeCount;
         const q = (root.searchText || "").trim().toLowerCase()
         if (q === "") {
             return (CustomApps.folders || []).concat(CustomApps.rootEntries || [])
@@ -311,6 +312,14 @@ MouseArea {
     }
 
     onInSettingsChanged: if (inSettings) exitSelectionMode()
+
+    Connections {
+        target: CustomApps
+        function onChanged() {
+            root._entryWrapperCache = ({})
+            Qt.callLater(root._syncVisibleModel)
+        }
+    }
 
     Connections {
         target: LauncherState

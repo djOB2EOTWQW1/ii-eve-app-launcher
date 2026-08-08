@@ -39,6 +39,9 @@ Singleton {
     // inject env vars). Absence falls back to DesktopEntry.execute().
     property bool gtkLaunchPresent: false
 
+    property int _changeCount: 0
+    onChanged: root._changeCount++
+
     signal changed()
     signal addRejected(string reason)
 
@@ -170,7 +173,7 @@ Singleton {
     function setEntryGpu(i, g) { return appStorage.setEntryGpu(i, g) }
     function moveAppInEntries(f, t) { return appStorage.moveAppInEntries(f, t) }
     readonly property var rootEntries: {
-        root.entries; root.folders
+        root._changeCount; root.entries; root.folders
         if (root._suspendDerivedReads) return []
         return appStorage.rootEntriesList()
     }
