@@ -148,11 +148,13 @@ Singleton {
     Component {
         id: dirImportProcess
         Process {
+            id: processInst
             property string targetDir: ""
             command: ["bash", "-c", `find "${targetDir}" -maxdepth 1 -type f`]
+            stdout: StdioCollector { id: importOut }
             onExited: (exitCode, exitStatus) => {
-                if (exitCode === 0 && stdout) {
-                    const lines = stdout.split('\n')
+                if (exitCode === 0 && importOut.text) {
+                    const lines = String(importOut.text).split('\n')
                     for (let i = 0; i < lines.length; i++) {
                         const path = lines[i].trim()
                         if (path.length > 0) {
@@ -160,7 +162,7 @@ Singleton {
                         }
                     }
                 }
-                destroy()
+                processInst.destroy()
             }
         }
     }
@@ -169,6 +171,11 @@ Singleton {
         let trimmed = FileUtils.trimFileProtocol(dirPath)
         try { trimmed = decodeURIComponent(trimmed) } catch (e) {}
         if (!trimmed) return
+        
+        if (trimmed.startsWith("~/")) {
+            trimmed = Directories.home + trimmed.substring(1)
+        }
+        
         const p = dirImportProcess.createObject(root, { targetDir: trimmed })
         p.running = true
     }
