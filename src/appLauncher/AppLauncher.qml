@@ -211,9 +211,31 @@ Scope {
             }
         }
 
+        function addApps(paths: string): void {
+            if (paths && paths.length > 0) {
+                CustomApps.addApps(paths)
+            }
+        }
+
         function addDesktopApp(id: string): void {
             if (id && id.length > 0) {
                 CustomApps.addDesktopApp(id)
+            }
+        }
+
+        function addDesktopApps(ids: string): void {
+            if (ids && ids.length > 0) {
+                CustomApps.addDesktopApps(ids)
+            }
+        }
+
+        function importAllSystemApps(): void {
+            CustomApps.importAllSystemApps()
+        }
+
+        function importDirToGrid(dirPath: string): void {
+            if (dirPath && dirPath.length > 0) {
+                CustomApps.importDirToGrid(dirPath)
             }
         }
 

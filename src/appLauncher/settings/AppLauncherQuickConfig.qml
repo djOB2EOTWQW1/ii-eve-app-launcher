@@ -324,6 +324,75 @@ ContentPage {
     }
 
     ContentSection {
+        icon: "apps"
+        title: Translation.tr("Tools & Actions")
+        Layout.fillWidth: true
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 16
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                StyledText {
+                    text: Translation.tr("Import System Applications")
+                    color: Appearance.colors.colOnLayer1
+                    font.weight: Font.Medium
+                }
+
+                StyledText {
+                    text: Translation.tr("Automatically add all installed system applications (.desktop files) to the launcher grid.")
+                    color: Appearance.colors.colSubtext
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                }
+            }
+
+            RippleButton {
+                id: importSystemAppsBtn
+                buttonRadius: Appearance.rounding.normal
+                implicitWidth: importSystemAppsRow.implicitWidth + 24
+                implicitHeight: 38
+                onClicked: {
+                    const count = CustomApps.importAllSystemApps()
+                    if (count > 0) Logger.logAddSuccess("bulk_import", "Bulk Import", "", "", "system", `Imported ${count} system apps`)
+                }
+                colBackground: Appearance.colors.colLayer1
+                colBackgroundHover: Appearance.colors.colLayer1Hover
+
+                RowLayout {
+                    id: importSystemAppsRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    MaterialSymbol {
+                        text: "download"
+                        iconSize: 18
+                        color: Appearance.colors.colOnLayer1
+                    }
+
+                    StyledText {
+                        text: Translation.tr("Import Apps")
+                        color: Appearance.colors.colOnLayer1
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        font.weight: Font.Medium
+                    }
+                }
+
+                VimiumTarget {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.rightMargin: -5
+                    anchors.topMargin: -5
+                    registry: page.registry
+                    onActivated: importSystemAppsBtn.clicked()
+                }
+            }
+        }
+    }
+
+    ContentSection {
         icon: "bug_report"
         title: Translation.tr("Diagnostics & Logs")
         Layout.fillWidth: true

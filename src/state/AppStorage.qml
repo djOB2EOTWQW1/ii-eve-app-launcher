@@ -262,6 +262,77 @@ QtObject {
         return true
     }
 
+    function importAllSystemApps() {
+        if (!DesktopEntries || !DesktopEntries.applications || !DesktopEntries.applications.values) return 0;
+        const all = DesktopEntries.applications.values;
+        let count = 0;
+        
+        const next = Array.from(root.entriesRef)
+        
+        for (let i = 0; i < all.length; i++) {
+            const de = all[i]
+            if (!de || de.noDisplay) continue;
+            
+            const finalId = de.id
+            if (!finalId) continue;
+            
+            const path = "desktop://" + finalId
+            const appName = (de.name) ? de.name : (finalId.endsWith('.desktop') ? finalId.substring(0, finalId.length - 8) : finalId)
+            const appIcon = (de.icon) ? de.icon : "application-x-executable"
+            
+            let exists = false;
+            for (let j = 0; j < next.length; j++) {
+                const cur = next[j]
+                if (cur.path === path || (cur.kind === "desktop" && cur.desktopId === finalId)) {
+                    if (cur.icon !== appIcon || cur.name !== appName || cur.path !== path) {
+                        next[j] = Object.assign({}, cur, {
+                            desktopId: finalId,
+                            path: path,
+                            name: appName,
+                            icon: appIcon,
+                            kind: "desktop"
+                        })
+                    }
+                    exists = true;
+                    break;
+                }
+            }
+            if (exists) continue;
+            
+            next.push({
+                appId: root._newAppId(),
+                name: appName,
+                path: path,
+                icon: appIcon,
+                kind: "desktop",
+                desktopId: finalId
+            })
+            count++;
+        }
+        
+        root.writeEntries(next)
+        root.onChanged()
+        return count;
+    }
+
+    function addDesktopApps(idsStr) {
+        if (!idsStr) return;
+        const ids = idsStr.split(',');
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i].trim();
+            if (id.length > 0) root.addDesktopApp(id);
+        }
+    }
+
+    function addApps(pathsStr) {
+        if (!pathsStr) return;
+        const paths = pathsStr.split(',');
+        for (let i = 0; i < paths.length; i++) {
+            const p = paths[i].trim();
+            if (p.length > 0) root.addApp(p);
+        }
+    }
+
     function removeAppAt(index) {
         const entries = root.entriesRef
         if (index < 0 || index >= entries.length) return false

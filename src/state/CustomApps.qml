@@ -140,7 +140,38 @@ Singleton {
     function indexOfPath(p) { return appStorage.indexOfPath(p) }
     function isLikelyBinary(p) { return appStorage.isLikelyBinary(p) }
     function addApp(p) { return appStorage.addApp(p) }
+    function addApps(pathsStr) { return appStorage.addApps(pathsStr) }
     function addDesktopApp(id) { return appStorage.addDesktopApp(id) }
+    function addDesktopApps(idsStr) { return appStorage.addDesktopApps(idsStr) }
+    function importAllSystemApps() { return appStorage.importAllSystemApps() }
+
+    Component {
+        id: dirImportProcess
+        Process {
+            property string targetDir: ""
+            command: ["bash", "-c", `find "${targetDir}" -maxdepth 1 -type f`]
+            onExited: (exitCode, exitStatus) => {
+                if (exitCode === 0 && stdout) {
+                    const lines = stdout.split('\n')
+                    for (let i = 0; i < lines.length; i++) {
+                        const path = lines[i].trim()
+                        if (path.length > 0) {
+                            appStorage.addApp(path)
+                        }
+                    }
+                }
+                destroy()
+            }
+        }
+    }
+
+    function importDirToGrid(dirPath) {
+        let trimmed = FileUtils.trimFileProtocol(dirPath)
+        try { trimmed = decodeURIComponent(trimmed) } catch (e) {}
+        if (!trimmed) return
+        const p = dirImportProcess.createObject(root, { targetDir: trimmed })
+        p.running = true
+    }
 
     function indexOfDir(dirPath) {
         const trimmed = FileUtils.trimFileProtocol(dirPath)
