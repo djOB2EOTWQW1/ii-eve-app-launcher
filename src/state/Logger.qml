@@ -12,7 +12,7 @@ Singleton {
     id: root
 
     readonly property string logFilePath: "/tmp/applauncher.log"
-    readonly property string version: "1.3.5"
+    readonly property string version: "1.4.0"
     property string distroName: "Linux"
     property string distroId: "linux"
     property string username: ""
