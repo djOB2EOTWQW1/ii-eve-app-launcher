@@ -150,7 +150,7 @@ Singleton {
         Process {
             id: processInst
             property string targetDir: ""
-            command: ["bash", "-c", `find "${targetDir}" -maxdepth 1 -type f`]
+            command: ["bash", "-c", "DIR=\"" + targetDir + "\"; DIR=\"${DIR/#\\~/$HOME}\"; find \"$DIR\" -maxdepth 1 -type f"]
             stdout: StdioCollector { id: importOut }
             onExited: (exitCode, exitStatus) => {
                 if (exitCode === 0 && importOut.text) {
@@ -171,10 +171,6 @@ Singleton {
         let trimmed = FileUtils.trimFileProtocol(dirPath)
         try { trimmed = decodeURIComponent(trimmed) } catch (e) {}
         if (!trimmed) return
-        
-        if (trimmed.startsWith("~/")) {
-            trimmed = Directories.home + trimmed.substring(1)
-        }
         
         const p = dirImportProcess.createObject(root, { targetDir: trimmed })
         p.running = true
