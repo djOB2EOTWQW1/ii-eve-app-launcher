@@ -59,10 +59,22 @@ qs -c ii ipc call appLauncher close
 # Add a binary, script, .AppImage, or .desktop file path
 qs -c ii ipc call appLauncher addApp "/path/to/executable"
 
+# Add multiple apps by path (comma-separated)
+qs -c ii ipc call appLauncher addApps "/bin/first,/bin/second"
+
 # Add a desktop app by ID (e.g. firefox, org.mozilla.firefox)
 qs -c ii ipc call appLauncher addDesktopApp "firefox"
 
-# Add an entire directory to app scanner
+# Add multiple desktop apps by ID (comma-separated)
+qs -c ii ipc call appLauncher addDesktopApps "firefox,telegramdesktop,discord"
+
+# Automatically import all installed system apps (.desktop files) into the grid
+qs -c ii ipc call appLauncher importAllSystemApps
+
+# Import all files/binaries from a specific directory directly into the launcher grid
+qs -c ii ipc call appLauncher importDirToGrid "~/Applications"
+
+# Add an entire directory to the Binary Selector sidebar
 qs -c ii ipc call appLauncher addDir "/home/user/bin"
 ```
 
