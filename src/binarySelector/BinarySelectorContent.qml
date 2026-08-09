@@ -55,6 +55,7 @@ MouseArea {
         CustomApps.addDesktopApp(entry)
         if (id.length > 0) {
             let idx = CustomApps.indexOfPath(`desktop://${id}`)
+            if (idx < 0 && entry.id) idx = CustomApps.indexOfPath(entry.id)
             if (idx < 0) {
                 const stem = id.toLowerCase().endsWith('.desktop') ? id.substring(0, id.length - 8) : id
                 let de = DesktopEntries.byId(stem)
@@ -160,7 +161,9 @@ MouseArea {
             return;
         }
         const targetFolder = LauncherState.binarySelectorTargetFolderId
-        const path = FileUtils.trimFileProtocol(filePath)
+        let rawPath = FileUtils.trimFileProtocol(filePath)
+        try { rawPath = decodeURIComponent(rawPath) } catch (e) {}
+        const path = rawPath
         Logger.logAddAttempt("files", path, path, targetFolder)
         CustomApps.addApp(path)
         if (targetFolder.length > 0) {
@@ -444,6 +447,18 @@ MouseArea {
                             width: grid.cellWidth
                             height: grid.cellHeight
                             onActivated: rootArea.selectFile(modelData.filePath, modelData.fileIsDir)
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton
+                                onClicked: {
+                                    if (modelData.fileIsDir) {
+                                        folderModel.folder = Qt.resolvedUrl(modelData.filePath)
+                                    } else {
+                                        rootArea.selectFile(modelData.filePath, false)
+                                    }
+                                }
+                            }
                         }
                     }
 

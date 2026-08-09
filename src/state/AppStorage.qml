@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.modules.common
 import qs.modules.common.functions
@@ -31,7 +32,10 @@ QtObject {
 
     readonly property var binaryDirPrefixes: [
         "/usr/bin/", "/usr/local/bin/", "/usr/sbin/",
-        "/bin/", "/sbin/", "/opt/"
+        "/bin/", "/sbin/", "/opt/",
+        Directories.home + "/bin/",
+        Directories.home + "/.local/bin/",
+        Directories.home + "/Applications/"
     ]
 
     function _newAppId() {
@@ -51,10 +55,27 @@ QtObject {
     }
 
     function indexOfPath(path) {
-        const trimmed = FileUtils.trimFileProtocol(path)
+        if (!path) return -1
+        let trimmed = FileUtils.trimFileProtocol(path)
+        try { trimmed = decodeURIComponent(trimmed) } catch (e) {}
         const entries = root.entriesRef
         for (let i = 0; i < entries.length; i++) {
-            if (entries[i].path === trimmed) return i
+            const ep = entries[i].path
+            if (ep === trimmed) return i
+            if (trimmed.startsWith("desktop://") && ep.startsWith("desktop://")) {
+                const id1 = trimmed.substring(10)
+                const id2 = ep.substring(10)
+                if (id1 === id2) return i
+                const stem1 = id1.toLowerCase().endsWith('.desktop') ? id1.substring(0, id1.length - 8) : id1
+                const stem2 = id2.toLowerCase().endsWith('.desktop') ? id2.substring(0, id2.length - 8) : id2
+                if (stem1 === stem2) return i
+            }
+            if (entries[i].kind === "desktop" && entries[i].desktopId) {
+                const did = entries[i].desktopId
+                const didStem = did.toLowerCase().endsWith('.desktop') ? did.substring(0, did.length - 8) : did
+                const trimmedStem = trimmed.split('/').pop().replace(/\.desktop$/i, '')
+                if (trimmed === did || trimmed === "desktop://" + did || (trimmedStem.length > 0 && trimmedStem === didStem)) return i
+            }
         }
         return -1
     }
@@ -77,7 +98,8 @@ QtObject {
     }
 
     function addApp(filePath) {
-        const path = FileUtils.trimFileProtocol(filePath)
+        let path = FileUtils.trimFileProtocol(filePath)
+        try { path = decodeURIComponent(path) } catch (e) {}
         if (!path || path.length === 0) return false
         if (root.indexOfPath(path) !== -1) return true
         if (path.toLowerCase().endsWith('.desktop')) return root._addDesktopFromFile(path)
@@ -112,11 +134,32 @@ QtObject {
         if (typeof target === "string") {
             id = String(target || "").trim()
             if (id.length === 0) return false
-            de = DesktopEntries.byId(id)
-            if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(id)
+
+            if (id.startsWith("/") || id.startsWith("file://")) {
+                return root._addDesktopFromFile(id)
+            }
+
             const stem = id.toLowerCase().endsWith('.desktop') ? id.substring(0, id.length - 8) : id
+            const withExt = stem + ".desktop"
+
+            de = DesktopEntries.byId(id)
+            if (!de) de = DesktopEntries.byId(withExt)
             if (!de) de = DesktopEntries.byId(stem)
+            if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(id)
+            if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(withExt)
             if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(stem)
+
+            if (!de && DesktopEntries.applications?.values) {
+                const all = DesktopEntries.applications.values
+                for (let i = 0; i < all.length; i++) {
+                    const e = all[i]
+                    if (!e) continue
+                    if (e.id === id || e.id === withExt || e.id === stem || e.name === id || e.name === stem) {
+                        de = e
+                        break
+                    }
+                }
+            }
         } else if (typeof target === "object") {
             de = target
             id = String(de.id || de.name || "").trim()
@@ -125,14 +168,34 @@ QtObject {
             return false
         }
 
-        const finalId = (de && de.id) ? de.id : id
+        const finalId = (de && de.id) ? de.id : (id.endsWith(".desktop") || !id.includes(".") ? id : id + ".desktop")
         const path = "desktop://" + finalId
-        if (root.indexOfPath(path) !== -1) return true
-
-        const appId = root._newAppId()
-        const appName = (de && de.name) ? de.name : finalId
+        const appName = (de && de.name) ? de.name : (finalId.endsWith('.desktop') ? finalId.substring(0, finalId.length - 8) : finalId)
         const appIcon = (de && de.icon) ? de.icon : "application-x-executable"
 
+        const existingIdx = root.indexOfPath(path)
+        if (existingIdx !== -1) {
+            const next = Array.from(root.entriesRef)
+            const cur = next[existingIdx]
+            let updated = false
+            if (de && (cur.desktopId !== finalId || cur.icon !== appIcon || cur.name !== appName || cur.path !== path)) {
+                next[existingIdx] = Object.assign({}, cur, {
+                    desktopId: finalId,
+                    path: path,
+                    name: appName,
+                    icon: appIcon,
+                    kind: "desktop"
+                })
+                updated = true
+            }
+            if (updated) {
+                root.writeEntries(next)
+                root.onChanged()
+            }
+            return true
+        }
+
+        const appId = root._newAppId()
         const next = Array.from(root.entriesRef)
         next.push({
             appId: appId,
@@ -149,23 +212,53 @@ QtObject {
     }
 
     function _addDesktopFromFile(path) {
-        const base = String(path).split('/').pop()
+        let trimmed = FileUtils.trimFileProtocol(path)
+        try { trimmed = decodeURIComponent(trimmed) } catch (e) {}
+        const base = String(trimmed).split('/').pop()
         const stem = base.toLowerCase().endsWith('.desktop')
             ? base.substring(0, base.length - 8) : base
-        let de = DesktopEntries.byId(stem)
+
+        let de = DesktopEntries.byId(base)
+        if (!de) de = DesktopEntries.byId(stem)
+        if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(base)
         if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(stem)
-        if (de && de.id) return root.addDesktopApp(de.id)
+
+        if (!de && DesktopEntries.applications?.values) {
+            const all = DesktopEntries.applications.values
+            for (let i = 0; i < all.length; i++) {
+                const e = all[i]
+                if (!e) continue
+                if (e.fileName) {
+                    let fn = FileUtils.trimFileProtocol(e.fileName)
+                    try { fn = decodeURIComponent(fn) } catch (err) {}
+                    if (fn === trimmed || fn.endsWith("/" + base)) { de = e; break }
+                }
+                if (e.id && (e.id === base || e.id === stem)) { de = e; break }
+                if (e.name && (e.name === stem || e.name === base)) { de = e; break }
+            }
+        }
+
+        if (de && de.id) return root.addDesktopApp(de)
+
+        const existingIdx = root.indexOfPath(trimmed)
+        if (existingIdx !== -1) return true
+
+        const appId = root._newAppId()
+        const appName = stem
+        const appIcon = root.guessIconFor(trimmed)
+
         const next = Array.from(root.entriesRef)
         next.push({
-            appId: root._newAppId(),
-            name: stem,
-            path: path,
-            icon: "application-x-executable",
+            appId: appId,
+            name: appName,
+            path: trimmed,
+            icon: appIcon,
             kind: "desktop",
-            desktopId: ""
+            desktopId: base
         })
         root.writeEntries(next)
         root.onChanged()
+        Logger.logAddSuccess(appId, appName, trimmed, appIcon, "desktop", "")
         return true
     }
 

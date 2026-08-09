@@ -57,24 +57,59 @@ QtObject {
         const lower = path.toLowerCase()
 
         if (entry.kind === "desktop" || lower.endsWith('.desktop')) {
-            const de = entry.desktopId ? DesktopEntries.byId(entry.desktopId) : null
-            if (useDGpu && root.gtkLaunchPresent && entry.desktopId) {
-                Quickshell.execDetached({ command: [...envPrefix, "gtk-launch", entry.desktopId] })
+            let targetId = entry.desktopId || ""
+            if (!targetId && lower.startsWith("desktop://")) {
+                targetId = path.substring(10)
+            } else if (!targetId && lower.endsWith(".desktop")) {
+                targetId = path.split('/').pop()
+            }
+
+            let de = null
+            if (targetId) {
+                const stem = targetId.toLowerCase().endsWith('.desktop') ? targetId.substring(0, targetId.length - 8) : targetId
+                const withExt = stem + ".desktop"
+                de = DesktopEntries.byId(targetId)
+                if (!de) de = DesktopEntries.byId(withExt)
+                if (!de) de = DesktopEntries.byId(stem)
+                if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(targetId)
+                if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(withExt)
+                if (!de && DesktopEntries.heuristicLookup) de = DesktopEntries.heuristicLookup(stem)
+
+                if (!de && DesktopEntries.applications?.values) {
+                    const all = DesktopEntries.applications.values
+                    for (let i = 0; i < all.length; i++) {
+                        const e = all[i]
+                        if (!e) continue
+                        if (e.id === targetId || e.id === withExt || e.id === stem || e.name === targetId || e.name === stem) { de = e; break }
+                        if (e.fileName && (e.fileName.endsWith("/" + withExt) || e.fileName.endsWith("/" + targetId))) { de = e; break }
+                    }
+                }
+            }
+
+            const launchId = (de && de.id) ? de.id : targetId
+
+            if (useDGpu && root.gtkLaunchPresent && launchId) {
+                Quickshell.execDetached({ command: [...envPrefix, "gtk-launch", launchId] })
                 root.onLaunched(path)
                 return
             }
-            if (useDGpu && (!entry.desktopId || !root.gtkLaunchPresent)) {
+            if (de) {
+                de.execute()
+                root.onLaunched(path)
+                return
+            }
+            if (path.startsWith("/") || path.startsWith("file://")) {
+                const realPath = FileUtils.trimFileProtocol(path)
                 Quickshell.execDetached({
                     command: [...envPrefix, "bash", "-c",
                         "EXEC=$(awk '/^Exec=/ { sub(/^Exec=/, \"\"); gsub(/%[A-Za-z]/, \"\"); print; exit }' \"$1\"); eval \"exec $EXEC\"",
-                        "_", path]
+                        "_", realPath]
                 })
                 root.onLaunched(path)
                 return
             }
-            if (de) { de.execute(); root.onLaunched(path); return }
-            if (lower.endsWith('.desktop')) {
-                Quickshell.execDetached({ command: [...envPrefix, "gio", "launch", path] })
+            if (launchId && root.gtkLaunchPresent) {
+                Quickshell.execDetached({ command: [...envPrefix, "gtk-launch", launchId] })
                 root.onLaunched(path)
                 return
             }
