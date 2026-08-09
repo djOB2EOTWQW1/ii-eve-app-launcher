@@ -46,6 +46,26 @@ in your Hyprland config.
   (Runtime binding via `hyprctl keyword bind` is not possible — Hyprland's non-legacy/lua
   config parser disables `hyprctl keyword` — so the config line above is the way to bind it.)
 
+## IPC Commands
+
+You can control the launcher and manage apps directly from the terminal via Quickshell IPC:
+
+```bash
+# Toggle / open / close launcher
+qs -c ii ipc call appLauncher toggle
+qs -c ii ipc call appLauncher open
+qs -c ii ipc call appLauncher close
+
+# Add a binary, script, .AppImage, or .desktop file path
+qs -c ii ipc call appLauncher addApp "/path/to/executable"
+
+# Add a desktop app by ID (e.g. firefox, org.mozilla.firefox)
+qs -c ii ipc call appLauncher addDesktopApp "firefox"
+
+# Add an entire directory to app scanner
+qs -c ii ipc call appLauncher addDir "/home/user/bin"
+```
+
 ## License
 
 GPL-3.0.

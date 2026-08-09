@@ -204,6 +204,24 @@ Scope {
         function open(): void {
             LauncherState.appLauncherOpen = true
         }
+
+        function addApp(path: string): void {
+            if (path && path.length > 0) {
+                CustomApps.addApp(path)
+            }
+        }
+
+        function addDesktopApp(id: string): void {
+            if (id && id.length > 0) {
+                CustomApps.addDesktopApp(id)
+            }
+        }
+
+        function addDir(dirPath: string): void {
+            if (dirPath && dirPath.length > 0) {
+                CustomApps.addDir(dirPath)
+            }
+        }
     }
 
     GlobalShortcut {
